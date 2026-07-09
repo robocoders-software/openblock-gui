@@ -216,6 +216,11 @@ class Blocks extends React.Component {
                     } catch (_) { /* category not present yet — next update handles it */ }
                 }
             });
+            // The flyout is built once here, often before the web font finishes loading, which
+            // leaves width-sensitive blocks (notably the ML category) compressed. Rebuild it once
+            // the font is ready so the cached flyout is measured correctly — even if the user
+            // never re-enters the category (clicking it only scrolls).
+            this._remeasureFlyout();
             return;
         }
         if (attempt >= MAX_ATTEMPTS) {
@@ -293,9 +298,14 @@ class Blocks extends React.Component {
         clearTimeout(this.toolboxUpdateTimeout);
         clearTimeout(this.getXMLAndUpdateToolboxTimeout);
         clearTimeout(this._remeasureTimer);
+        clearTimeout(this._remeasureSecondTimer);
         if (this._renderReadyRaf) {
             cancelAnimationFrame(this._renderReadyRaf);
             this._renderReadyRaf = null;
+        }
+        if (this._remeasureRaf) {
+            cancelAnimationFrame(this._remeasureRaf);
+            this._remeasureRaf = null;
         }
     }
     requestToolboxUpdate () {
@@ -738,31 +748,52 @@ class Blocks extends React.Component {
         // fields (e.g. the class-label dropdown) duplicate their text. Collapse all triggers
         // into ONE rebuild that runs after fonts are ready + a short settle for icon decode.
         clearTimeout(this._remeasureTimer);
-        const rebuild = () => {
+        const doRebuild = () => {
+            const ws = this.workspace;
+            if (!ws || !ws.toolbox_ || typeof ws.toolbox_.refreshSelection !== 'function') return;
+            // Rebuild regardless of which category is selected: the flyout is one continuous list
+            // built ONCE (often before the web font / layout settle), and clicking a category only
+            // SCROLLS — so the ML blocks must be re-measured by a real rebuild. Safe as a single
+            // debounced pass now that getClassLabels returns [label,label] pairs.
+            const selId = (ws.toolbox_.selectedItem_ &&
+                typeof ws.toolbox_.getSelectedCategoryId === 'function')
+                ? ws.toolbox_.getSelectedCategoryId() : null;
+            const flyout = ws.getFlyout && ws.getFlyout();
+            if (flyout && flyout.setRecyclingEnabled) flyout.setRecyclingEnabled(false);
+            // The ML extension load path leaves toolboxRefreshEnabled_ false (see _regenerateToolbox);
+            // re-enable it so neither this rebuild nor Blockly's own refresh is a silent no-op.
+            ws.toolboxRefreshEnabled_ = true;
+            ws.toolbox_.refreshSelection();             // rebuild + re-measure ALL flyout blocks
+            if (selId) ws.toolbox_.setSelectedCategoryById(selId);  // restore scroll position
+            if (flyout && flyout.setRecyclingEnabled) {
+                setTimeout(() => { try { flyout.setRecyclingEnabled(true); } catch (_) { /* noop */ } }, 80);
+            }
+        };
+        const rebuild = (attempt = 0) => {
             this._remeasureTimer = null;
             try {
-                const ws = this.workspace;
-                if (!ws || !ws.toolbox_ || typeof ws.toolbox_.refreshSelection !== 'function') return;
-                // Only rebuild when the ML category is the one on screen — avoids needless
-                // full-flyout rebuilds (and their side effects) for unrelated updates.
-                const selId  = (ws.toolbox_.selectedItem_ &&
-                    typeof ws.toolbox_.getSelectedCategoryId === 'function')
-                    ? ws.toolbox_.getSelectedCategoryId() : null;
-                if (selId !== 'teachableMachine') return;
-                const flyout = ws.getFlyout && ws.getFlyout();
-                if (flyout && flyout.setRecyclingEnabled) flyout.setRecyclingEnabled(false);
-                ws.toolbox_.refreshSelection();             // rebuild + re-measure flyout blocks
-                ws.toolbox_.setSelectedCategoryById(selId);  // restore scroll position
-                if (flyout && flyout.setRecyclingEnabled) {
-                    setTimeout(() => { try { flyout.setRecyclingEnabled(true); } catch (_) { /* noop */ } }, 80);
+                // PRODUCTION FIX: the flyout is frequently built before the blocks panel has real
+                // dimensions (0×0) — e.g. opening a .rc with an ML model, or "Use in Blocks". Then
+                // getComputedTextLength returns 0, the ML blocks render compressed, and nothing
+                // re-measures them. WAIT (via rAF) until the container is actually laid out, THEN
+                // rebuild so measurements are correct.
+                const rect = this.blocks && this.blocks.getBoundingClientRect();
+                if (rect && (rect.width === 0 || rect.height === 0) && attempt < 120) {
+                    this._remeasureRaf = requestAnimationFrame(() => rebuild(attempt + 1));
+                    return;
                 }
+                doRebuild();
+                // One more pass after the data-URI SVG icons have had time to decode — their async
+                // decode can leave the first measurement slightly off.
+                clearTimeout(this._remeasureSecondTimer);
+                this._remeasureSecondTimer = setTimeout(doRebuild, 350);
             } catch (_) { /* non-fatal */ }
         };
         const schedule = () => {
             clearTimeout(this._remeasureTimer);
-            this._remeasureTimer = setTimeout(rebuild, 250);
+            this._remeasureTimer = setTimeout(() => rebuild(0), 250);
         };
-        // Wait for web fonts (deterministic), then a single settle-delayed rebuild.
+        // Wait for web fonts (deterministic), then a layout-aware rebuild.
         if (typeof document !== 'undefined' && document.fonts && document.fonts.ready) {
             document.fonts.ready.then(schedule).catch(schedule);
         } else {
@@ -771,9 +802,15 @@ class Blocks extends React.Component {
     }
     handleBlocksInfoUpdate (extensionInfo) {
         this.handleScratchExtensionAdded(extensionInfo);
-        // Freshly-registered extension blocks (ML blocks have async SVG icons + value inputs)
-        // can render compressed if the flyout was built before fonts/icons settled. Rebuild it.
-        if (extensionInfo && extensionInfo.id) {
+        // Rebuild the flyout on ANY extension-blocks update. Two distinct payload shapes reach
+        // here: a fresh registration (`{id, ...}`) AND a re-registration fired by
+        // extensionManager.refreshBlocks() → BLOCKSINFO_UPDATE, whose payload is
+        // `{categoryInfoArray}` with NO top-level `id`. The old `extensionInfo.id`-only gate
+        // skipped the refreshBlocks case — so when ML class labels change, the regenerated
+        // per-class reporter blocks (returnLabel_x) never reached the on-screen flyout (which is
+        // built once; category clicks only SCROLL it), leaving STALE names even though the
+        // dynamic dropdown updated. Rebuild for both shapes so the static blocks follow renames.
+        if (extensionInfo && (extensionInfo.id || extensionInfo.categoryInfoArray)) {
             this._remeasureFlyout();
         }
     }
@@ -865,15 +902,58 @@ class Blocks extends React.Component {
             this.props.vm.runtime.getAllVarNamesOfType(this.state.prompt.varType),
             variableOptions);
         this.handlePromptClose();
+        // Creating a variable or list via "Make a Variable"/"Make a List" adds a block to the
+        // flyout, but — like custom blocks — it relies on the reactive
+        // workspaceUpdate→Redux→updateToolbox cycle, which can lag so the new block doesn't show
+        // until a refresh (switching tabs and back). Force a fresh toolbox now so it appears
+        // immediately. Re-render whatever category is open (Variables/Lists), don't jump.
+        this._regenerateToolbox();
     }
     handlePromptClose () {
         this.setState({prompt: null});
     }
+    /* Make a newly-created variable / list / custom block show in the flyout IMMEDIATELY instead of
+       only after a manual refresh (switching to Costumes and back).
+       Variables, Lists and My Blocks are DYNAMIC toolbox categories (custom="VARIABLE" /
+       custom="PROCEDURE"): their blocks are produced by a callback that reads the workspace's
+       variables/procedures every time the flyout is (re)built — they are NOT in the static toolbox
+       XML. So the fix is to REBUILD the flyout via refreshToolboxSelection_() (→ showAll_), which
+       re-runs those callbacks and picks up the new item. The old code already called it, but
+       SYNCHRONOUSLY — before the new variable/procedure was committed to the workspace — so it
+       refreshed too early and the item only appeared after a Costumes round-trip (which rebuilds
+       everything on the visibility change). Deferring one tick fixes the timing. Recycling is
+       disabled around the rebuild so fresh block instances are created (recycled ones can be stale).
+       Pass a categoryId to also open that category (e.g. myBlocks). */
+    _regenerateToolbox (selectCategoryId) {
+        setTimeout(() => {
+            const ws = this.workspace;
+            if (!ws || !ws.toolbox_) return;
+            try {
+                const flyout = ws.getFlyout && ws.getFlyout();
+                if (flyout && flyout.setRecyclingEnabled) flyout.setRecyclingEnabled(false);
+                // Call the toolbox's refreshSelection() DIRECTLY rather than the workspace's
+                // refreshToolboxSelection_(), which is gated by `toolboxRefreshEnabled_`. When the
+                // ML (teachableMachine) extension is loaded its toolbox churn leaves that flag
+                // false, so Blockly's built-in createVariable()→refreshToolboxSelection_() (and a
+                // gated call here) silently no-op — THAT is why Make a Variable/List/Block stopped
+                // working ONLY after an ML model was used. Re-enable the flag (so Blockly's own
+                // refreshes work again afterwards too) AND rebuild directly to bypass it now.
+                ws.toolboxRefreshEnabled_ = true;
+                if (typeof ws.toolbox_.refreshSelection === 'function') {
+                    ws.toolbox_.refreshSelection();
+                }
+                if (selectCategoryId) ws.toolbox_.setSelectedCategoryById(selectCategoryId);
+                if (flyout && flyout.setRecyclingEnabled) {
+                    setTimeout(() => { try { flyout.setRecyclingEnabled(true); } catch (_) { /* noop */ } }, 80);
+                }
+            } catch (_) { /* non-fatal */ }
+        }, 0);
+    }
     handleCustomProceduresClose (data) {
         this.props.onRequestCloseCustomProcedures(data);
-        const ws = this.workspace;
-        ws.refreshToolboxSelection_();
-        ws.toolbox_.scrollToCategoryById('myBlocks');
+        // New custom block — refresh the toolbox and open My Blocks so the "define"/call blocks
+        // appear immediately (previously only after switching to Costumes and back).
+        this._regenerateToolbox('myBlocks');
     }
     handleDrop (dragInfo) {
         fetch(dragInfo.payload.bodyUrl)
