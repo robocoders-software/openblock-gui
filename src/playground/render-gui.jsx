@@ -1,5 +1,6 @@
-import React from 'react';
+import React, {useState, useRef, useEffect} from 'react';
 import ReactDOM from 'react-dom';
+import PropTypes from 'prop-types';
 import {compose} from 'redux';
 import {FormattedMessage} from 'react-intl';
 
@@ -9,6 +10,89 @@ import HashParserHOC from '../lib/hash-parser-hoc.jsx';
 import log from '../lib/log.js';
 import MessageBoxType from '../lib/message-box.js';
 import showAppDialog from '../lib/app-dialog-service.js';
+import HomeScreen from '../components/home-screen/home-screen.jsx';
+
+/* Mirrors desktop's app.jsx mode switcher: a Home screen that picks Blocks / Robotics /
+   AI & ML. The editor is NOT mounted until the user first picks a mode that needs it —
+   while hidden via display:none its container is 0×0, which stalls the stage/VM/Blockly
+   sizing logic forever (desktop hit this same issue; see its app.jsx comment). Once
+   mounted it's kept alive and only hidden (not unmounted) on later trips back home, so
+   Blockly/VM state survives.
+
+   Robotics and ML already have a window-event path into the gui package (menu-bar.jsx),
+   but on FIRST mount the editor's own HOC chain (font/locale loading, VM init, default
+   project load) is asynchronous, so menu-bar's listener isn't registered yet on the very
+   next tick — dispatching immediately after setGuiMounted(true) loses the event. The
+   container's onProjectLoaded callback fires once the default project has genuinely
+   finished loading (Redux-driven, not a guessed delay), which is also exactly when
+   menu-bar has mounted — so the pending event is held until then. On later visits the
+   editor is already mounted and ready, so it dispatches immediately. */
+const PlaygroundApp = ({guiElement}) => {
+    const [mode, setMode] = useState('home'); // 'home' | 'editor'
+    const [guiMounted, setGuiMounted] = useState(false);
+    const guiReadyRef = useRef(false);
+    const pendingEventRef = useRef(null);
+
+    const dispatchPendingEvent = () => {
+        if (!pendingEventRef.current) return;
+        const eventName = pendingEventRef.current;
+        pendingEventRef.current = null;
+        window.dispatchEvent(new CustomEvent(eventName));
+    };
+
+    // Fires once, the first time the default project finishes loading. Deferred to the
+    // next tick: project-fetcher-hoc.jsx ALSO reacts to this same "project loaded"
+    // transition by force-activating the Blocks tab (its normal, intended behavior for
+    // opening a project) in the same React commit, one componentDidUpdate after this one
+    // — dispatching synchronously here would just get overwritten by that reset a moment
+    // later. Firing after a setTimeout(0) lets that reset finish first, so ours applies last.
+    const handleProjectLoaded = () => {
+        if (guiReadyRef.current) return;
+        guiReadyRef.current = true;
+        setTimeout(dispatchPendingEvent, 0);
+    };
+
+    // On later visits the editor is already mounted/ready (onProjectLoaded won't fire
+    // again for an already-loaded project), so dispatch immediately here instead. Also
+    // re-dispatches a resize so Blockly/flyout re-measure after display:none → block
+    // (same fix desktop's app.jsx uses).
+    useEffect(() => {
+        if (!guiMounted || mode !== 'editor') return;
+        if (guiReadyRef.current) dispatchPendingEvent();
+        const raf1 = requestAnimationFrame(() => {
+            requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+        });
+        return () => cancelAnimationFrame(raf1);
+    }, [guiMounted, mode]);
+
+    const handleSelectMode = modeId => {
+        if (modeId === 'robotics') {
+            pendingEventRef.current = 'robocoders:open-robotics';
+        } else if (modeId === 'ml') {
+            pendingEventRef.current = 'robocoders:open-ml';
+        }
+        setGuiMounted(true);
+        setMode('editor');
+    };
+
+    return (
+        <React.Fragment>
+            {mode === 'home' && <HomeScreen onSelectMode={handleSelectMode} />}
+            {guiMounted && (
+                <div style={{display: mode === 'editor' ? 'block' : 'none', width: '100%', height: '100%'}}>
+                    {React.cloneElement(guiElement, {
+                        onGoHome: () => setMode('home'),
+                        onProjectLoaded: handleProjectLoaded
+                    })}
+                </div>
+            )}
+        </React.Fragment>
+    );
+};
+
+PlaygroundApp.propTypes = {
+    guiElement: PropTypes.node.isRequired
+};
 
 const onClickLogo = () => {
     window.location = 'https://yugminds.com/';
@@ -138,33 +222,33 @@ export default appTarget => {
         window.onbeforeunload = () => true;
     }
 
-    ReactDOM.render(
-        // important: this is checking whether `simulateScratchDesktop` is truthy, not just defined!
-        simulateScratchDesktop ?
-            <WrappedGui
-                canEditTitle
-                isScratchDesktop
-                onClickAbout={onClickAbout}
-                showTelemetryModal
-                canSave={false}
-                onTelemetryModalCancel={handleTelemetryModalCancel}
-                onTelemetryModalOptIn={handleTelemetryModalOptIn}
-                onTelemetryModalOptOut={handleTelemetryModalOptOut}
-                onAbortUpdate={onAbortUpdate}
-                onClickCheckUpdate={onClickCheckUpdate}
-                onClickUpdate={onClickUpdate}
-                onClickClearCache={onClickClearCache}
-                onClickInstallDriver={onClickInstallDriver}
-                onShowMessageBox={handleShowMessageBox}
-            /> :
-            <WrappedGui
-                canEditTitle
-                backpackVisible
-                showComingSoon
-                backpackHost={backpackHost}
-                canSave={false}
-                onClickLogo={onClickLogo}
-                onShowMessageBox={handleShowMessageBox}
-            />,
-        appTarget);
+    // important: this is checking whether `simulateScratchDesktop` is truthy, not just defined!
+    const guiElement = simulateScratchDesktop ?
+        (<WrappedGui
+            canEditTitle
+            isScratchDesktop
+            onClickAbout={onClickAbout}
+            showTelemetryModal
+            canSave={false}
+            onTelemetryModalCancel={handleTelemetryModalCancel}
+            onTelemetryModalOptIn={handleTelemetryModalOptIn}
+            onTelemetryModalOptOut={handleTelemetryModalOptOut}
+            onAbortUpdate={onAbortUpdate}
+            onClickCheckUpdate={onClickCheckUpdate}
+            onClickUpdate={onClickUpdate}
+            onClickClearCache={onClickClearCache}
+            onClickInstallDriver={onClickInstallDriver}
+            onShowMessageBox={handleShowMessageBox}
+        />) :
+        (<WrappedGui
+            canEditTitle
+            backpackVisible
+            showComingSoon
+            backpackHost={backpackHost}
+            canSave={false}
+            onClickLogo={onClickLogo}
+            onShowMessageBox={handleShowMessageBox}
+        />);
+
+    ReactDOM.render(<PlaygroundApp guiElement={guiElement} />, appTarget);
 };

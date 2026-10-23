@@ -250,6 +250,7 @@ class MenuBar extends React.Component {
         this.props.vm.on('PROGRAM_MODE_UPDATE', this.handleProgramModeUpdate);
         window.addEventListener('resize', this.handleWindowsResize);
         window.addEventListener('robocoders:open-robotics', this.handleOpenRoboticsEnv);
+        window.addEventListener('robocoders:open-ml', this.handleOpenMLEnv);
     }
     componentDidUpdate (prevProps) {
         if (prevProps.isToolboxUpdating !== this.props.isToolboxUpdating && !this.state.isOverflow) {
@@ -280,6 +281,7 @@ class MenuBar extends React.Component {
         this.props.vm.removeListener('PROGRAM_MODE_UPDATE', this.handleProgramModeUpdate);
         window.removeEventListener('resize', this.handleWindowsResize);
         window.removeEventListener('robocoders:open-robotics', this.handleOpenRoboticsEnv);
+        window.removeEventListener('robocoders:open-ml', this.handleOpenMLEnv);
     }
     handleWindowsResize () {
         this.setState({isOverflow: false});
@@ -329,9 +331,15 @@ class MenuBar extends React.Component {
         this.props.onRequestCloseEdit();
         if (ScratchBlocks.mainWorkspace) ScratchBlocks.mainWorkspace.undo(true);
     }
-    handleOpenMLEnv () {
-        this.props.onRequestCloseFile();
-        window.dispatchEvent(new CustomEvent('robocoders:open-ml'));
+    handleOpenMLEnv (e) {
+        // When called from the event listener (menu item click already handled, or an
+        // external trigger like the home screen's "AI & ML" card) just activate the tab.
+        if (!e || e.type !== 'robocoders:open-ml') {
+            this.props.onRequestCloseFile();
+            window.dispatchEvent(new CustomEvent('robocoders:open-ml'));
+            return;
+        }
+        if (this.props.onActivateMLTab) this.props.onActivateMLTab();
     }
     async handleOpenRoboticsEnv (e) {
         // When called from the event listener e is a CustomEvent; skip menu-close in that case
@@ -929,7 +937,10 @@ class MenuBar extends React.Component {
                                 </MenuBarItemTooltip>
                                 {/* Dirty indicator + last-saved timestamp */}
                                 {this.props.projectDirty && (
-                                    <span className={styles.dirtyDot} title="Unsaved changes">●</span>
+                                    <span
+                                        className={styles.dirtyDot}
+                                        title="Unsaved changes"
+                                    >●</span>
                                 )}
                                 {this.props.lastSavedAt && !this.props.projectDirty && (
                                     <span className={styles.lastSavedLabel}>

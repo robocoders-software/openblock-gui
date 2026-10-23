@@ -183,33 +183,44 @@ const GUIComponent = props => {
     /* ── ML project helpers (defined before hooks) ── */
     const ML_STORAGE_KEY = 'robocoders_ml_projects';
     const loadMLProjects = () => {
-        try { return JSON.parse(localStorage.getItem(ML_STORAGE_KEY) || '[]'); }
-        catch (_) { return []; }
+        try {
+            return JSON.parse(localStorage.getItem(ML_STORAGE_KEY) || '[]');
+        } catch (_) {
+            return [];
+        }
     };
     const saveMLProjects = ps => {
-        try { localStorage.setItem(ML_STORAGE_KEY, JSON.stringify(ps)); }
-        catch (_) { /* quota */ }
+        try {
+            localStorage.setItem(ML_STORAGE_KEY, JSON.stringify(ps));
+        } catch (_) { /* quota */ }
     };
-    const genMLId = () => Math.random().toString(36).slice(2, 10);
+    const genMLId = () => Math.random().toString(36)
+        .slice(2, 10);
 
     /* ── All hooks at the top level (before any conditional returns) ── */
     const [mlBlocksLoading, setMlBlocksLoading] = useState(false);
     // Set when user clicks "Use in Blocks"; cleared by the useEffect below once
     // the blocks tab is actually visible in the DOM and Blockly has been painted.
     const pendingMLSwitchRef = useRef(false);
-    const [mlProjects,      setMlProjects]     = useState(loadMLProjects);
-    const [mlView,          setMlView]         = useState('projects');
+    const [mlProjects, setMlProjects] = useState(loadMLProjects);
+    const [mlView, setMlView] = useState('projects');
     const [activeMLProject, setActiveMLProject] = useState(null);
     const [showCreateModal, setShowCreateModal] = useState(false);
 
     const createMLProject = useCallback(({name, type}) => {
         const p = {
-            id: genMLId(), name, type,
+            id: genMLId(),
+            name,
+            type,
             labels: ['Class 1', 'Class 2'],
-            trainingData: {}, trained: false,
-            createdAt: Date.now(), updatedAt: Date.now()
+            trainingData: {},
+            trained: false,
+            createdAt: Date.now(),
+            updatedAt: Date.now()
         };
-        setMlProjects(prev => { const next = [...prev, p]; saveMLProjects(next); return next; });
+        setMlProjects(prev => {
+            const next = [...prev, p]; saveMLProjects(next); return next;
+        });
         setShowCreateModal(false);
         setActiveMLProject(p);
         setMlView('training');
@@ -217,7 +228,9 @@ const GUIComponent = props => {
 
     const deleteMLProject = useCallback(projectOrId => {
         const id = typeof projectOrId === 'string' ? projectOrId : projectOrId.id;
-        setMlProjects(prev => { const next = prev.filter(p => p.id !== id); saveMLProjects(next); return next; });
+        setMlProjects(prev => {
+            const next = prev.filter(p => p.id !== id); saveMLProjects(next); return next;
+        });
         if (activeMLProject && activeMLProject.id === id) {
             setActiveMLProject(null);
             setMlView('projects');
@@ -273,14 +286,16 @@ const GUIComponent = props => {
 
     const updateMLProject = useCallback(updated => {
         setMlProjects(prev => {
-            const next = prev.map(p => p.id === updated.id ? updated : p);
+            const next = prev.map(p => (p.id === updated.id ? updated : p));
             saveMLProjects(next);
             return next;
         });
         setActiveMLProject(updated);
     }, []);
 
-    useEffect(() => { saveMLProjects(mlProjects); }, [mlProjects]);
+    useEffect(() => {
+        saveMLProjects(mlProjects);
+    }, [mlProjects]);
 
     // Re-sync with localStorage when ML tab becomes visible so that projects
     // created in the full-screen ML Studio (app.jsx) are reflected here.
@@ -337,7 +352,9 @@ const GUIComponent = props => {
             setTimeout(() => {
                 vm.extensionManager.refreshBlocks()
                     .catch(() => {})
-                    .finally(() => { if (vm.editingTarget) vm.refreshWorkspace(); });
+                    .finally(() => {
+                        if (vm.editingTarget) vm.refreshWorkspace();
+                    });
                 setTimeout(() => vm.extensionManager.refreshBlocks().catch(() => {}), 400);
             }, 300);
         };
@@ -469,10 +486,10 @@ const GUIComponent = props => {
                     // Set minimal metadata immediately so blocks render the correct type/labels
                     if (!window.__openblockMLModel) {
                         setActiveModel({
-                            projectId:      meta.id,
-                            projectName:    meta.name,
-                            type:           meta.type,
-                            labels:         meta.labels || [],
+                            projectId: meta.id,
+                            projectName: meta.name,
+                            type: meta.type,
+                            labels: meta.labels || [],
                             trainingStatus: meta.trained ? 'ready' : 'idle'
                         });
                     }
@@ -488,11 +505,14 @@ const GUIComponent = props => {
                         const t = meta.type;
                         const afterLoad = () => vm.extensionManager.refreshBlocks().catch(() => {});
                         if (t === 'images' || t === 'image') {
-                            loadImageProject(meta.id).then(afterLoad).catch(() => {});
+                            loadImageProject(meta.id).then(afterLoad)
+                                .catch(() => {});
                         } else if (t === 'sounds') {
-                            loadAudioProject(meta.id).then(afterLoad).catch(() => {});
+                            loadAudioProject(meta.id).then(afterLoad)
+                                .catch(() => {});
                         } else if (t === 'text') {
-                            loadTextProject(meta.id).then(afterLoad).catch(() => {});
+                            loadTextProject(meta.id).then(afterLoad)
+                                .catch(() => {});
                         }
                     }
                 } else if (window.__openblockMLRestoreKeep && window.__openblockMLModel) {
@@ -509,11 +529,14 @@ const GUIComponent = props => {
                     const afterLoad = () => vm.extensionManager.refreshBlocks().catch(() => {});
                     if (m.trainingStatus === 'ready' && m.projectId) {
                         if (t === 'images' || t === 'image') {
-                            loadImageProject(m.projectId).then(afterLoad).catch(() => {});
+                            loadImageProject(m.projectId).then(afterLoad)
+                                .catch(() => {});
                         } else if (t === 'sounds') {
-                            loadAudioProject(m.projectId).then(afterLoad).catch(() => {});
+                            loadAudioProject(m.projectId).then(afterLoad)
+                                .catch(() => {});
                         } else if (t === 'text') {
-                            loadTextProject(m.projectId).then(afterLoad).catch(() => {});
+                            loadTextProject(m.projectId).then(afterLoad)
+                                .catch(() => {});
                         }
                     }
                 } else {
@@ -553,7 +576,9 @@ const GUIComponent = props => {
         const t1 = setTimeout(refresh, 300);
         // Second pass in case the first fires before layout settles
         const t2 = setTimeout(refresh, 700);
-        return () => { clearTimeout(t1); clearTimeout(t2); };
+        return () => {
+            clearTimeout(t1); clearTimeout(t2);
+        };
     }, [blocksTabVisible]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Complete a pending "Use in Blocks" export once the blocks panel is actually
@@ -603,7 +628,9 @@ const GUIComponent = props => {
         };
 
         if (vm.extensionManager.isExtensionLoaded('teachableMachine')) {
-            try { vm.extensionManager.unloadExtension('teachableMachine'); } catch (_) {}
+            try {
+                vm.extensionManager.unloadExtension('teachableMachine');
+            } catch (_) {}
             setTimeout(loadAndRefresh, 100);
         } else {
             loadAndRefresh();
@@ -647,7 +674,9 @@ const GUIComponent = props => {
             // Force a clean unload → reload cycle every time so the toolbox only
             // contains the current model's blocks (avoids merging on re-export).
             if (vm.extensionManager.isExtensionLoaded('teachableMachine')) {
-                try { vm.extensionManager.unloadExtension('teachableMachine'); } catch (_) {}
+                try {
+                    vm.extensionManager.unloadExtension('teachableMachine');
+                } catch (_) {}
                 setTimeout(loadAndRefresh, 100);
             } else {
                 loadAndRefresh();
@@ -891,7 +920,6 @@ const GUIComponent = props => {
                                     </Tab>
                                     <Tab
                                         className={tabClassNames.tab}
-                                        style={{display: 'none'}}
                                     >
                                         {'AI & ML'}
                                     </Tab>
@@ -945,7 +973,9 @@ const GUIComponent = props => {
                                                         projects={mlProjects}
                                                         onBack={onActivateBlocksTab}
                                                         onCreate={() => setShowCreateModal(true)}
-                                                        onOpen={p => { setActiveMLProject(p); setMlView('training'); }}
+                                                        onOpen={p => {
+                                                            setActiveMLProject(p); setMlView('training');
+                                                        }}
                                                         onDelete={deleteMLProject}
                                                         onImport={importMLProject}
                                                     />
@@ -959,12 +989,22 @@ const GUIComponent = props => {
                                             ) : (
                                                 <MLTrainingPage
                                                     project={activeMLProject}
-                                                    onBack={() => { setMlView('projects'); setActiveMLProject(null); }}
+                                                    onBack={() => {
+                                                        setMlView('projects'); setActiveMLProject(null);
+                                                    }}
                                                     onUseInBlocks={loadMLExtensionAndSwitch}
                                                     onUpdateProject={updateMLProject}
-                                                    onNewProject={() => { setMlView('projects'); setActiveMLProject(null); setShowHomeScreen(true); }}
-                                                    onNewMLProject={() => { setMlView('projects'); setActiveMLProject(null); setShowCreateModal(true); }}
-                                                    onOpenMLProject={() => { setMlView('projects'); setActiveMLProject(null); importMLProject(); }}
+                                                    onNewProject={() => {
+                                                        setMlView('projects');
+                                                        setActiveMLProject(null);
+                                                        if (onGoHome) onGoHome();
+                                                    }}
+                                                    onNewMLProject={() => {
+                                                        setMlView('projects'); setActiveMLProject(null); setShowCreateModal(true);
+                                                    }}
+                                                    onOpenMLProject={() => {
+                                                        setMlView('projects'); setActiveMLProject(null); importMLProject();
+                                                    }}
                                                 />
                                             )}
                                         </div>
