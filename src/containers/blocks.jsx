@@ -560,6 +560,9 @@ class Blocks extends React.Component {
         if (!this.props.isRealtimeMode) return null;
         const need = featureOfBlock(type);
         if (need === UPLOAD_ONLY) return 'upload';
+        // A block extension's block with no live version (no live.js, as in the desktop app's own extension copy).
+        const runtime = this.props.vm.runtime;
+        if (runtime.isDeviceExtensionLoaded(type.split('_')[0]) && !runtime.getOpcodeFunction(type)) return 'upload';
         if (!need) return null;
         const info = this.props.vm.getPeripheralInfo(this.props.deviceId);
         const features = info && info.firmware ? info.firmware.features : null;

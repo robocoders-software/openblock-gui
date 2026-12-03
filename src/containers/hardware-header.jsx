@@ -57,7 +57,7 @@ class HardwareHeader extends React.Component {
                 this.props.vm.uploadToPeripheral(this.props.deviceId, this.props.codeEditorValue);
                 this.props.onOpenUploadProgress();
             }
-        } else if (typeof navigator !== 'undefined' && !navigator.serial) {
+        } else if (webUploadBlocker()) {
             this.props.onWebSerialUnsupported();
         } else {
             this.props.onNoPeripheralIsConnected();
