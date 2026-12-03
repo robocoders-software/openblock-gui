@@ -347,3 +347,10 @@
     user-select: none;
 }
 
+
+/* The Board menu (setup, firmware, Wi-Fi) next to the connection status. */
+.board-menu {
+    display: flex;
+    align-items: center;
+    margin-left: 0.5rem;
+}

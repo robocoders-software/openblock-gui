@@ -155,26 +155,26 @@ module.exports = [
             new HtmlWebpackPlugin({
                 chunks: ['lib.min', 'gui'],
                 template: 'src/playground/index.ejs',
-                title: 'OpenBlock',
+                title: 'RoboCoders Studio',
                 sentryConfig: process.env.SENTRY_CONFIG ? '"' + process.env.SENTRY_CONFIG + '"' : null
             }),
             new HtmlWebpackPlugin({
                 chunks: ['lib.min', 'blocksonly'],
                 template: 'src/playground/index.ejs',
                 filename: 'blocks-only.html',
-                title: 'OpenBlock GUI: Blocks Only Example'
+                title: 'RoboCoders Studio: Blocks Only Example'
             }),
             new HtmlWebpackPlugin({
                 chunks: ['lib.min', 'compatibilitytesting'],
                 template: 'src/playground/index.ejs',
                 filename: 'compatibility-testing.html',
-                title: 'OpenBlock GUI: Compatibility Testing'
+                title: 'RoboCoders Studio: Compatibility Testing'
             }),
             new HtmlWebpackPlugin({
                 chunks: ['lib.min', 'player'],
                 template: 'src/playground/index.ejs',
                 filename: 'player.html',
-                title: 'OpenBlock GUI: Player Example'
+                title: 'RoboCoders Studio: Player Example'
             }),
             new CopyWebpackPlugin([{
                 from: 'static',
@@ -184,6 +184,18 @@ module.exports = [
                 from: 'node_modules/openblock-blocks/media',
                 to: 'static/blocks-media'
             }]),
+            // ML backbone models + speech-commands lib for the AI & ML tab. Electron serves
+            // these from external-resources via a custom protocol; the web build needs real files.
+            new CopyWebpackPlugin([
+                {
+                    from: '../openblock-desktop/external-resources/models',
+                    to: 'static/ml-resources/models'
+                },
+                {
+                    from: '../openblock-desktop/external-resources/libs',
+                    to: 'static/ml-resources/libs'
+                }
+            ]),
             new CopyWebpackPlugin([{
                 from: 'extensions/**',
                 to: 'static',

@@ -77,12 +77,18 @@ class ScanningStep extends React.Component {
                 onConnecting={this.props.onConnecting}
                 onClickListAll={this.handleClickListAll}
                 onRefresh={this.handleRefresh}
+                canInstallFirmware={this.props.canInstallFirmware}
+                onInstallFirmware={this.props.onInstallFirmware}
+                onStartWizard={this.props.onStartWizard}
             />
         );
     }
 }
 
 ScanningStep.propTypes = {
+    canInstallFirmware: PropTypes.bool,
+    onInstallFirmware: PropTypes.func,
+    onStartWizard: PropTypes.func,
     connectionSmallIconURL: PropTypes.string,
     isSerialport: PropTypes.bool.isRequired,
     isListAll: PropTypes.bool.isRequired,

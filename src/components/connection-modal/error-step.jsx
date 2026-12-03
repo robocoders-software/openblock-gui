@@ -40,13 +40,21 @@ const ErrorStep = props => (
                             id="gui.connection.unknownErrorCode31.errorMessage"
                         />
                     </div>) :
-                    (<div className={classNames(styles.bottomAreaItem, styles.instructions)}>
-                        <FormattedMessage
-                            defaultMessage="Oops, looks like something went wrong."
-                            description="The device connection process has encountered an error."
-                            id="gui.connection.error.errorMessage"
-                        />
-                    </div>)}
+                    (props.errorMessage === 'No port selected') ? (
+                        <div className={classNames(styles.bottomAreaItem, styles.instructions)}>
+                            {'No board was chosen. Plug your board in with a data cable, then try again.'}
+                        </div>) :
+                        (props.errorMessage && props.errorMessage.indexOf('system port') !== -1) ? (
+                            <div className={classNames(styles.bottomAreaItem, styles.instructions)}>
+                                {props.errorMessage}
+                            </div>) :
+                            (<div className={classNames(styles.bottomAreaItem, styles.instructions)}>
+                                <FormattedMessage
+                                    defaultMessage="Oops, looks like something went wrong."
+                                    description="The device connection process has encountered an error."
+                                    id="gui.connection.error.errorMessage"
+                                />
+                            </div>)}
 
             <Dots
                 error

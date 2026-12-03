@@ -11,6 +11,8 @@ import log from '../lib/log.js';
 import MessageBoxType from '../lib/message-box.js';
 import showAppDialog from '../lib/app-dialog-service.js';
 import HomeScreen from '../components/home-screen/home-screen.jsx';
+// Same name/version the desktop app's About window shows, so the two stay in sync.
+import {productName, version} from '../../../openblock-desktop/package.json';
 
 /* Mirrors desktop's app.jsx mode switcher: a Home screen that picks Blocks / Robotics /
    AI & ML. The editor is NOT mounted until the user first picks a mode that needs it —
@@ -94,10 +96,6 @@ PlaygroundApp.propTypes = {
     guiElement: PropTypes.node.isRequired
 };
 
-const onClickLogo = () => {
-    window.location = 'https://yugminds.com/';
-};
-
 const onClickCheckUpdate = () => {
     log('User click check update');
 };
@@ -129,6 +127,34 @@ const handleTelemetryModalOptIn = () => {
 const handleTelemetryModalOptOut = () => {
     log('User opted out of telemetry');
 };
+
+/* Website settings (gear) menu. Desktop's other items (Check Update, Clear Cache,
+   Install Driver, Device Permissions, License, Activation) control the installed app
+   or the operating system, which a website can't do. */
+const webAboutMenu = [
+    {
+        title: (<FormattedMessage
+            defaultMessage="About"
+            description="Menu bar item for about"
+            id="gui.desktopMenuBar.about"
+        />),
+        onClick: () => showAppDialog({
+            type: 'info',
+            title: 'About',
+            message: productName,
+            detail: `Version ${version} · © YugMinds Private Limited`,
+            buttons: ['OK']
+        })
+    },
+    {
+        title: (<FormattedMessage
+            defaultMessage="Privacy policy"
+            description="Menu bar item for privacy policy"
+            id="gui.menuBar.privacyPolicy"
+        />),
+        onClick: () => window.open('https://yugminds.com/privacy', '_blank', 'noopener')
+    }
+];
 
 const onClickAbout = [
     {
@@ -246,7 +272,7 @@ export default appTarget => {
             showComingSoon
             backpackHost={backpackHost}
             canSave={false}
-            onClickLogo={onClickLogo}
+            onClickAbout={webAboutMenu}
             onShowMessageBox={handleShowMessageBox}
         />);
 

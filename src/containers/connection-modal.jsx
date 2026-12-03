@@ -5,7 +5,8 @@ import ConnectionModalComponent, {PHASES} from '../components/connection-modal/c
 import VM from 'openblock-vm';
 import analytics from '../lib/analytics';
 import {connect} from 'react-redux';
-import {closeConnectionModal} from '../reducers/modals';
+import {closeConnectionModal, openUploadProgress, openSetupWizard} from '../reducers/modals';
+import {startSetupWizard} from '../reducers/setup-wizard';
 import {setConnectionModalPeripheralName, setListAll} from '../reducers/connection-modal';
 
 class ConnectionModal extends React.Component {
@@ -18,7 +19,9 @@ class ConnectionModal extends React.Component {
             'handleConnecting',
             'handleDisconnect',
             'handleError',
-            'handleHelp'
+            'handleHelp',
+            'handleInstallFirmware',
+            'handleStartWizard'
         ]);
         this.state = {
             device: this.props.deviceData.find(device => device.deviceId === props.deviceId),
@@ -63,6 +66,23 @@ class ConnectionModal extends React.Component {
         } finally {
             this.props.onCancel();
         }
+    }
+    // Install or update the live-mode firmware (the port must be free, so a live connection is closed first).
+    handleInstallFirmware () {
+        const {vm, deviceId} = this.props;
+        try {
+            if (vm.getPeripheralIsConnected(deviceId)) vm.disconnectPeripheral(deviceId);
+        } finally {
+            this.props.onCancel();
+            vm.uploadFirmwareToPeripheral(deviceId);
+            this.props.onOpenUploadProgress();
+        }
+    }
+    // The first-run flow: plug in, install, (unplug), connect.
+    handleStartWizard () {
+        const option = this.props.vm.getWebUploadOption(this.props.deviceId);
+        this.props.onCancel();
+        this.props.onStartWizard(!!(option && (option.liveBle || option.liveWifi)));
     }
     handleCancel () {
         try {
@@ -113,6 +133,10 @@ class ConnectionModal extends React.Component {
             label: this.props.deviceId
         });
     }
+    canInstallFirmware () {
+        const option = this.props.vm.getWebUploadOption(this.props.deviceId);
+        return !!(option && option.firmware && this.props.vm.canWebUpload(this.props.deviceId));
+    }
     render () {
         return (
             <ConnectionModalComponent
@@ -135,6 +159,9 @@ class ConnectionModal extends React.Component {
                 onClickListAll={this.props.onClickListAll}
                 onDisconnect={this.handleDisconnect}
                 onHelp={this.handleHelp}
+                canInstallFirmware={this.canInstallFirmware()}
+                onInstallFirmware={this.handleInstallFirmware}
+                onStartWizard={this.handleStartWizard}
                 onScanning={this.handleScanning}
             />
         );
@@ -149,6 +176,8 @@ ConnectionModal.propTypes = {
     isListAll: PropTypes.bool,
     onCancel: PropTypes.func.isRequired,
     onConnected: PropTypes.func.isRequired,
+    onOpenUploadProgress: PropTypes.func.isRequired,
+    onStartWizard: PropTypes.func.isRequired,
     onClickListAll: PropTypes.func.isRequired,
     vm: PropTypes.instanceOf(VM).isRequired
 };
@@ -164,6 +193,11 @@ const mapStateToProps = state => ({
 const mapDispatchToProps = dispatch => ({
     onCancel: () => {
         dispatch(closeConnectionModal());
+    },
+    onOpenUploadProgress: () => dispatch(openUploadProgress()),
+    onStartWizard: hasPowerStep => {
+        dispatch(startSetupWizard(hasPowerStep));
+        dispatch(openSetupWizard());
     },
     onConnected: peripheralName => {
         dispatch(setConnectionModalPeripheralName(peripheralName));

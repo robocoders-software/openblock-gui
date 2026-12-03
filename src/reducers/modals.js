@@ -14,6 +14,7 @@ const MODAL_TIPS_LIBRARY = 'tipsLibrary';
 const MODAL_UPLOAD_PROGRESS = 'uploadProgress';
 const MODAL_DEVICE_LIBRARY = 'deviceLibrary';
 const MODAL_UPDATE = 'updateModal';
+const MODAL_SETUP_WIZARD = 'setupWizard';
 
 const initialState = {
     [MODAL_BACKDROP_LIBRARY]: false,
@@ -28,7 +29,8 @@ const initialState = {
     [MODAL_UPLOAD_PROGRESS]: false,
     [MODAL_DEVICE_LIBRARY]: false,
     [MODAL_TIPS_LIBRARY]: false,
-    [MODAL_UPDATE]: false
+    [MODAL_UPDATE]: false,
+    [MODAL_SETUP_WIZARD]: false
 };
 
 const reducer = function (state, action) {
@@ -133,6 +135,12 @@ const closeUploadProgress = function () {
 const closeDeviceLibrary = function () {
     return closeModal(MODAL_DEVICE_LIBRARY);
 };
+const openSetupWizard = function () {
+    return openModal(MODAL_SETUP_WIZARD);
+};
+const closeSetupWizard = function () {
+    return closeModal(MODAL_SETUP_WIZARD);
+};
 const closeUpdateModal = function () {
     return closeModal(MODAL_UPDATE);
 };
@@ -152,6 +160,7 @@ export {
     openTipsLibrary,
     openUploadProgress,
     openUpdateModal,
+    openSetupWizard,
     closeBackdropLibrary,
     closeConnectionModal,
     closeCostumeLibrary,
@@ -164,5 +173,6 @@ export {
     closeTelemetryModal,
     closeTipsLibrary,
     closeUploadProgress,
-    closeUpdateModal
+    closeUpdateModal,
+    closeSetupWizard
 };

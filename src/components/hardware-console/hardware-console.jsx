@@ -75,6 +75,7 @@ const HardwareConsoleComponent = props => {
             <Box className={styles.consoleMenuWarpper}>
                 <input
                     className={styles.consoleInput}
+                    id="hardwareConsoleInput"
                     onChange={onInputChange}
                     onKeyPress={onKeyPress}
                     onKeyDown={onKeyDown}

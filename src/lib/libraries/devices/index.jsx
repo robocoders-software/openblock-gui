@@ -211,7 +211,7 @@ const deviceData = [
                 id="gui.device.connectingMessage"
             />
         ),
-        programMode: ['upload'], // due to the software serilport realtim mode is unstable
+        programMode: ['realtime', 'upload'],
         programLanguage: ['block', 'c', 'cpp'],
         tags: ['arduino'],
         helpLink: 'https://wiki.openblock.cc/general-hardware-guidelines/boards/arduino-leonardo'
@@ -285,7 +285,7 @@ const deviceData = [
                 id="gui.device.connectingMessage"
             />
         ),
-        programMode: ['upload'],
+        programMode: ['realtime', 'upload'],
         programLanguage: ['block', 'c', 'cpp'],
         tags: ['arduino'],
         helpLink: 'https://wiki.openblock.cc/general-hardware-guidelines/boards/arduino-uno-r4-minima'
@@ -322,7 +322,7 @@ const deviceData = [
                 id="gui.device.connectingMessage"
             />
         ),
-        programMode: ['upload'],
+        programMode: ['realtime', 'upload'],
         programLanguage: ['block', 'c', 'cpp'],
         tags: ['arduino'],
         helpLink: 'https://wiki.openblock.cc/general-hardware-guidelines/boards/arduino-uno-r4-wifi'
@@ -359,7 +359,7 @@ const deviceData = [
                 id="gui.device.connectingMessage"
             />
         ),
-        programMode: ['upload'],
+        programMode: ['realtime', 'upload'],
         programLanguage: ['block', 'c', 'cpp'],
         tags: ['arduino'],
         helpLink: 'https://wiki.openblock.cc/general-hardware-guidelines/boards/esp32'
@@ -396,7 +396,7 @@ const deviceData = [
                 id="gui.device.connectingMessage"
             />
         ),
-        programMode: ['upload'],
+        programMode: ['realtime', 'upload'],
         programLanguage: ['block', 'c', 'cpp'],
         tags: ['arduino'],
         helpLink: 'https://wiki.openblock.cc/general-hardware-guidelines/boards/esp32s3'
@@ -434,7 +434,7 @@ const deviceData = [
             />
         ),
         deviceExtensionsCompatible: 'arduinoEsp8266',
-        programMode: ['upload'],
+        programMode: ['realtime', 'upload'],
         programLanguage: ['block', 'c', 'cpp'],
         tags: ['arduino'],
         helpLink: 'https://wiki.openblock.cc/general-hardware-guidelines/boards/esp8266'
@@ -471,7 +471,7 @@ const deviceData = [
                 id="gui.device.connectingMessage"
             />
         ),
-        programMode: ['upload'],
+        programMode: ['realtime', 'upload'],
         programLanguage: ['block', 'c', 'cpp'],
         tags: ['arduino'],
         helpLink: 'https://wiki.openblock.cc/general-hardware-guidelines/boards/maix-dock'
@@ -545,7 +545,7 @@ const deviceData = [
                 id="gui.device.connectingMessage"
             />
         ),
-        programMode: ['upload'],
+        programMode: ['realtime', 'upload'],
         programLanguage: ['block', 'c', 'cpp'],
         tags: ['arduino'],
         helpLink: 'https://wiki.openblock.cc/general-hardware-guidelines/boards/raspberry-pi-pico'
@@ -582,7 +582,7 @@ const deviceData = [
                 id="gui.device.connectingMessage"
             />
         ),
-        programMode: ['upload'],
+        programMode: ['realtime', 'upload'],
         programLanguage: ['block', 'c', 'cpp'],
         tags: ['arduino'],
         helpLink: 'https://wiki.openblock.cc/general-hardware-guidelines/boards/raspberry-pi-picow'
@@ -619,7 +619,7 @@ const deviceData = [
                 id="gui.device.connectingMessage"
             />
         ),
-        programMode: ['upload'],
+        programMode: ['realtime', 'upload'],
         programLanguage: ['block', 'c', 'cpp'],
         tags: ['arduino'],
         helpLink: 'https://wiki.openblock.cc/general-hardware-guidelines/boards/raspberry-pi-pico2'
@@ -656,7 +656,7 @@ const deviceData = [
                 id="gui.device.connectingMessage"
             />
         ),
-        programMode: ['upload'],
+        programMode: ['realtime', 'upload'],
         programLanguage: ['block', 'c', 'cpp'],
         tags: ['arduino'],
         helpLink: 'https://wiki.openblock.cc/general-hardware-guidelines/boards/raspberry-pi-pico2w'
@@ -692,7 +692,7 @@ const deviceData = [
                 id="gui.device.connectingMessage"
             />
         ),
-        programMode: ['upload'],
+        programMode: ['realtime', 'upload'],
         programLanguage: ['block', 'microPython'],
         tags: ['microPython'],
         helpLink: 'https://wiki.openblock.cc/general-hardware-guidelines/boards/microbit'
@@ -728,7 +728,7 @@ const deviceData = [
                 id="gui.device.connectingMessage"
             />
         ),
-        programMode: ['upload'],
+        programMode: ['realtime', 'upload'],
         programLanguage: ['block', 'microPython'],
         tags: ['microPython'],
         helpLink: 'https://wiki.openblock.cc/general-hardware-guidelines/boards/microbit-v2'
@@ -764,7 +764,7 @@ const deviceData = [
                 id="gui.device.connectingMessage"
             />
         ),
-        programMode: ['upload'],
+        programMode: ['realtime', 'upload'],
         programLanguage: ['block', 'c', 'cpp'],
         tags: ['arduino'],
         helpLink: 'https://wiki.openblock.cc/general-hardware-guidelines/boards/makeymakey'

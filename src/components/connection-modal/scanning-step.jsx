@@ -76,17 +76,43 @@ const ScanningStep = props => (
         </Box>
         <Box className={styles.bottomArea}>
             <Box className={classNames(styles.bottomAreaItem, styles.instructions)}>
-                <FormattedMessage
-                    defaultMessage="Select your device in the list above."
-                    description="Prompt for choosing a device to connect to"
-                    id="gui.connection.scanning.instructions"
-                />
+                {(typeof navigator !== 'undefined' && navigator.serial) ? (
+                    <FormattedMessage
+                        defaultMessage="Choose your board. Your browser asks which USB port to use. Nothing to install."
+                        description="Prompt for choosing a board when the browser connects directly"
+                        id="gui.connection.scanning.instructionsBrowser"
+                    />
+                ) : (
+                    <FormattedMessage
+                        defaultMessage="Select your device in the list above."
+                        description="Prompt for choosing a device to connect to"
+                        id="gui.connection.scanning.instructions"
+                    />
+                )}
             </Box>
             <Dots
                 className={styles.bottomAreaItem}
                 counter={0}
                 total={3}
             />
+            {props.canInstallFirmware ? (
+                <button
+                    className={classNames(styles.bottomAreaItem, styles.connectionButton)}
+                    onClick={props.onStartWizard}
+                    title="Plug in, install the live program, unplug, connect: step by step."
+                >
+                    {'Set up a new board'}
+                </button>
+            ) : null}
+            {props.canInstallFirmware ? (
+                <button
+                    className={classNames(styles.bottomAreaItem, styles.connectionButton)}
+                    onClick={props.onInstallFirmware}
+                    title="First time with this board? Install the live-mode program once over USB."
+                >
+                    {'Install live firmware'}
+                </button>
+            ) : null}
             <button
                 className={classNames(styles.bottomAreaItem, styles.connectionButton)}
                 onClick={props.onRefresh}
@@ -106,6 +132,9 @@ const ScanningStep = props => (
 );
 
 ScanningStep.propTypes = {
+    canInstallFirmware: PropTypes.bool,
+    onInstallFirmware: PropTypes.func,
+    onStartWizard: PropTypes.func,
     connectionSmallIconURL: PropTypes.string,
     isListAll: PropTypes.bool.isRequired,
     isSerialport: PropTypes.bool,

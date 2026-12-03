@@ -1,0 +1,218 @@
+@import "../../css/colors.css";
+
+/* The five upload steps as a wire with a node per step. The wire charges left to right as steps complete. */
+.steps {
+    display: flex;
+    padding: 1.25rem 1rem 0.25rem;
+}
+
+.step {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0 0.3rem;
+    text-align: center;
+}
+
+.step::before {
+    content: "";
+    position: absolute;
+    top: 13px;
+    right: 50%;
+    width: 100%;
+    height: 3px;
+    background: #dfe7f4;
+}
+
+.step:first-child::before {
+    display: none;
+}
+
+.step-done::before,
+.step-unconfirmed::before,
+.step-failed::before {
+    background: #2e9d57;
+}
+
+.step-active::before {
+    background: repeating-linear-gradient(90deg, #4c97ff 0 8px, #bcd6ff 8px 16px);
+    background-size: 16px 3px;
+    animation: wire-flow 0.8s linear infinite;
+}
+
+@keyframes wire-flow {
+    to {
+        background-position: 16px 0;
+    }
+}
+
+.node {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    margin: 0 auto;
+    border: 2px solid #c3cfe6;
+    border-radius: 50%;
+    background: #fff;
+    color: #7f8ca6;
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+
+.step-done .node {
+    border-color: #2e9d57;
+    background: #2e9d57;
+    color: #fff;
+}
+
+.step-unconfirmed .node {
+    border-color: #c27c00;
+    background: #c27c00;
+    color: #fff;
+}
+
+.step-failed .node {
+    border-color: #d64545;
+    background: #d64545;
+    color: #fff;
+}
+
+.step-active .node {
+    border-color: #4c97ff;
+    color: #4c97ff;
+}
+
+.step-active .node::after {
+    content: "";
+    position: absolute;
+    inset: -5px;
+    border: 2px solid transparent;
+    border-top-color: #4c97ff;
+    border-radius: 50%;
+    animation: node-spin 0.9s linear infinite;
+}
+
+@keyframes node-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.label {
+    margin-top: 0.45rem;
+    color: #2b3a55;
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+
+.step-pending .label,
+.step-skipped .label {
+    color: #7f8ca6;
+    font-weight: 600;
+}
+
+.detail {
+    min-height: 2.4em;
+    margin-top: 0.2rem;
+    color: #5d6b8a;
+    font-size: 0.7rem;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+.step-unconfirmed .detail {
+    color: #94610a;
+}
+
+.step-failed .detail {
+    color: #b23b3b;
+}
+
+.bar {
+    width: 70%;
+    height: 4px;
+    margin: 0.35rem auto 0;
+    border-radius: 2px;
+    background: #dfe7f4;
+    overflow: hidden;
+}
+
+.bar-fill {
+    height: 100%;
+    background: #4c97ff;
+    transition: width 0.2s ease;
+}
+
+/* Result under the wire: what happened and what to do next. */
+.banner {
+    margin: 0.5rem 1.25rem 0;
+    padding: 0.65rem 0.85rem;
+    border-left: 4px solid #2e9d57;
+    border-radius: 0.3rem;
+    background: #eaf6ee;
+    color: #1f5a37;
+    font-size: 0.85rem;
+    line-height: 1.35;
+    text-align: left;
+}
+
+.banner-caveat {
+    border-left-color: #c27c00;
+    background: #fff4de;
+    color: #6b4500;
+}
+
+.banner-error {
+    border-left-color: #d64545;
+    background: #fdeaea;
+    color: #7e2323;
+}
+
+.banner-title {
+    font-weight: 700;
+}
+
+.banner-body {
+    margin-top: 0.2rem;
+}
+
+.details {
+    margin: 0.75rem 1.25rem 0;
+}
+
+.details summary {
+    color: #5d6b8a;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.details summary:focus-visible {
+    outline: 2px solid #4c97ff;
+    outline-offset: 2px;
+}
+
+.terminal {
+    height: 200px;
+    margin-top: 0.5rem;
+    background-color: #f4f7fc;
+    border-radius: 0.3rem;
+}
+
+.terminal-text {
+    padding: 0.75rem 1rem;
+    font-size: 0.75rem;
+    white-space: pre-line;
+    user-select: text;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .step-active::before,
+    .step-active .node::after {
+        animation: none;
+    }
+}

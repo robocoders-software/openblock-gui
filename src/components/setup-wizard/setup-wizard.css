@@ -1,0 +1,84 @@
+@import "../../css/colors.css";
+
+.steps {
+    margin: 0 0 1rem;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    gap: 0.5rem;
+}
+
+.step {
+    flex: 1;
+    padding: 0.4rem 0.6rem;
+    border-radius: 6px;
+    background: #eef1f8;
+    color: #6b7a99;
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.step-current {
+    background: #2b3a55;
+    color: #fff;
+}
+
+.step-done {
+    background: #dff3e4;
+    color: #2d6a3f;
+}
+
+.title {
+    margin: 0 0 0.35rem;
+    font-size: 1.05rem;
+    font-weight: 700;
+}
+
+.text {
+    margin: 0 0 1rem;
+    line-height: 1.45;
+}
+
+.board {
+    display: block;
+    max-width: 9rem;
+    max-height: 6rem;
+    margin: 0 auto 1rem;
+}
+
+.note {
+    margin: 0 0 1rem;
+    padding: 0.5rem 0.7rem;
+    border-radius: 6px;
+    background: #fff4e0;
+    color: #7a4b00;
+    font-size: 0.8rem;
+}
+
+.buttons {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.button {
+    padding: 0.5rem 1rem;
+    border: 1px solid #c9d1e6;
+    border-radius: 6px;
+    background: #fff;
+    color: #2b3a55;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.button-primary {
+    border-color: #2b3a55;
+    background: #2b3a55;
+    color: #fff;
+}
+
+.button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}

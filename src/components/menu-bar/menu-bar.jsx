@@ -18,6 +18,7 @@ import {ComingSoonTooltip} from '../coming-soon/coming-soon.jsx';
 import Divider from '../divider/divider.jsx';
 import LanguageSelector from '../../containers/language-selector.jsx';
 import SaveStatus from './save-status.jsx'; // eslint-disable-line no-unused-vars
+import BoardMenu from '../../containers/board-menu.jsx';
 import ProjectWatcher from '../../containers/project-watcher.jsx'; // eslint-disable-line no-unused-vars
 import MenuBarMenu from './menu-bar-menu.jsx';
 import {MenuItem, MenuSection} from '../menu/menu.jsx';
@@ -77,6 +78,7 @@ import {setUploadMode, setRealtimeMode} from '../../reducers/program-mode';
 import {activateTab, ML_TAB_INDEX} from '../../reducers/editor-tab';
 import {setRealtimeConnection, clearConnectionModalPeripheralName} from '../../reducers/connection-modal';
 import {setUpdate} from '../../reducers/update';
+import {setProjectUnchanged} from '../../reducers/project-changed';
 import {STAGE_SIZE_MODES} from '../../lib/layout-constants';
 
 import collectMetadata from '../../lib/collect-metadata';
@@ -237,11 +239,16 @@ class MenuBar extends React.Component {
             'handleProgramModeUpdate',
             'handleScreenshot',
             'handleCheckUpdate',
-            'handleClearCache'
+            'handleClearCache',
+            'markWebSaved',
+            'handleNewBlocksWeb',
+            'confirmSaveBeforeNewWeb',
+            'startFreshProjectWeb'
         ]);
         this.state = {
             isOverflow: false,
-            pendingRoboticsEnv: false
+            pendingRoboticsEnv: false,
+            webLastSavedAt: null
         };
     }
     componentDidMount () {
@@ -304,24 +311,67 @@ class MenuBar extends React.Component {
     }
     async handleClickNew () {
         this.props.onRequestCloseFile();
-        // Desktop: onGoHome handles dirty-check and navigation back to the home screen
-        if (this.props.onGoHome) {
+        // Desktop: its GUI wrapper's onGoHome does the unsaved-changes check, and picking a
+        // mode on the home screen is what starts the fresh project there.
+        if (this.props.onGoHome && isScratchDesktop()) {
             this.props.onGoHome();
             return;
         }
-        // Web: standard new-project flow with save confirmation
-        // if the project is dirty, and user owns the project, we will autosave.
-        // but if they are not logged in and can't save, user should consider
-        // downloading or logging in first.
-        // Note that if user is logged in and editing someone else's project,
-        // they'll lose their work.
-        const readyToReplaceProject = await this.props.confirmReadyToReplaceProject(
-            this.props.intl.formatMessage(sharedMessages.replaceProjectWarning)
-        );
-        if (readyToReplaceProject) {
-            this.props.onClickNew(this.props.canSave && this.props.canCreateNew);
-        }
+        // Web: offer to save unsaved work, start a fresh project, then return to the home
+        // screen (if there is one). Nothing on the web home screen resets the project by
+        // itself, so it has to happen here.
+        if (!(await this.confirmSaveBeforeNewWeb())) return;
+        this.startFreshProjectWeb();
+        if (this.props.onGoHome) this.props.onGoHome();
+    }
+    /* Web "New Blocks", matching desktop's: offer to save, then start a blank project but
+       stay in the editor (File ▸ New goes back to the home screen instead). */
+    async handleNewBlocksWeb () {
         this.props.onRequestCloseFile();
+        if (!(await this.confirmSaveBeforeNewWeb())) return;
+        this.startFreshProjectWeb();
+    }
+    /* Same Save / Don't Save / Cancel prompt the desktop app shows. Saving on the web is a
+       download. Resolves false if the user cancels. */
+    async confirmSaveBeforeNewWeb () {
+        if (!this.props.projectChanged) return true;
+        const choice = await showAppDialog({
+            type: 'question',
+            title: 'Unsaved Changes',
+            message: 'You have unsaved changes.',
+            detail: 'Save before creating a new project?',
+            buttons: ['Save', "Don't Save", 'Cancel'],
+            defaultId: 0
+        });
+        if (choice === 2) return false;
+        if (choice === 0 && this._downloadProjectCallback) {
+            this._downloadProjectCallback();
+            this.markWebSaved();
+        }
+        return true;
+    }
+    /* Web version of desktop's new-project reset: clear the active ML model, unload every
+       extension so the palette starts clean (the VM doesn't do this when a new project
+       loads), turn off the webcam (Video Sensing leaves it on), then load a blank project.
+       The selected board is tracked separately, so robotics board blocks stay. */
+    startFreshProjectWeb () {
+        window.__openblockMLModel = null;
+        const vm = this.props.vm;
+        const em = vm && vm.extensionManager;
+        if (em && em._loadedExtensions && em._loadedExtensions.size) {
+            Array.from(em._loadedExtensions.keys()).forEach(extId => {
+                try {
+                    em.unloadExtension(extId);
+                } catch (_) { /* best-effort per-extension unload */ }
+            });
+        }
+        try {
+            const video = vm && vm.runtime && vm.runtime.ioDevices && vm.runtime.ioDevices.video;
+            if (video && typeof video.disableVideo === 'function') video.disableVideo();
+        } catch (_) { /* best-effort camera shutdown */ }
+        this.setState({webLastSavedAt: null});
+        window.dispatchEvent(new CustomEvent('robocoders:new-project'));
+        this.props.onClickNew(this.props.canSave && this.props.canCreateNew);
     }
     handleUndo () {
         this.props.onRequestCloseEdit();
@@ -435,6 +485,7 @@ class MenuBar extends React.Component {
                 this.getSaveToComputerHandler(this._downloadProjectCallback)();
             } else if (this._downloadProjectCallback) {
                 this._downloadProjectCallback();
+                this.markWebSaved();
             }
             // Do nothing if neither is ready yet — SB3Downloader hasn't mounted
         }
@@ -447,6 +498,7 @@ class MenuBar extends React.Component {
                 this.props.onDirectSave(downloadProjectCallback);
             } else {
                 downloadProjectCallback();
+                this.markWebSaved();
             }
             if (this.props.onProjectTelemetryEvent) {
                 const metadata = collectMetadata(this.props.vm, this.props.projectTitle, this.props.locale);
@@ -454,11 +506,20 @@ class MenuBar extends React.Component {
             }
         };
     }
+    /* Web: saving is a browser download that can't be cancelled, so treat it as saved —
+       show "Saved HH:MM" and clear the changed flag so the next edit shows the dot again.
+       Desktop tracks this itself (a Save As dialog can be cancelled), so leave it alone there. */
+    markWebSaved () {
+        if (isScratchDesktop()) return;
+        this.props.onSetProjectUnchanged();
+        this.setState({webLastSavedAt: Date.now()});
+    }
     /* Save As — always show the save dialog regardless of current path */
     getSaveAsHandler (downloadProjectCallback) {
         return () => {
             this.props.onRequestCloseFile();
             downloadProjectCallback();
+            this.markWebSaved();
             if (this.props.onProjectTelemetryEvent) {
                 const metadata = collectMetadata(this.props.vm, this.props.projectTitle, this.props.locale);
                 this.props.onProjectTelemetryEvent('projectDidSave', metadata);
@@ -677,6 +738,13 @@ class MenuBar extends React.Component {
         );
         // Show the About button only if we have a handler for it (like in the desktop app)
         const aboutButton = this.buildAboutMenu(this.props.onClickAbout);
+        const projectDirty = isScratchDesktop() ? this.props.projectDirty : this.props.projectChanged;
+        const lastSavedAt = isScratchDesktop() ? this.props.lastSavedAt : this.state.webLastSavedAt;
+        // The settings (gear) menu appears whenever there is something to put in it:
+        // desktop fills every item; the web only supplies About / Privacy Policy.
+        const hasSettingsMenu = Boolean(this.props.onClickCheckUpdate || this.props.onClickClearCache ||
+            this.props.onClickInstallDriver || this.props.onClickDevicePermissions ||
+            (this.props.onClickAbout && typeof this.props.onClickAbout === 'object'));
         return (
             <Box
                 className={classNames(
@@ -746,13 +814,13 @@ class MenuBar extends React.Component {
                                             id="gui.menuBar.new"
                                         />
                                     </MenuItem>
-                                    {this.props.onNewBlocksProject && (
+                                    {(this.props.onNewBlocksProject || !isScratchDesktop()) && (
                                         <MenuItem
                                             isRtl={this.props.isRtl}
-                                            onClick={() => {
+                                            onClick={this.props.onNewBlocksProject ? () => {
                                                 this.props.onRequestCloseFile();
                                                 this.props.onNewBlocksProject();
-                                            }}
+                                            } : this.handleNewBlocksWeb}
                                         >
                                             <FormattedMessage
                                                 defaultMessage="New Blocks"
@@ -768,18 +836,24 @@ class MenuBar extends React.Component {
                                             id="gui.menuBar.open"
                                         />
                                     </MenuItem>
-                                    <SB3Downloader>{(className, downloadProjectCallback) => (
-                                        <MenuItem
-                                            className={className}
-                                            onClick={this.getSaveToComputerHandler(downloadProjectCallback)}
-                                        >
-                                            <FormattedMessage
-                                                defaultMessage="Save"
-                                                description="Menu bar item for saving the project"
-                                                id="gui.menuBar.save"
-                                            />
-                                        </MenuItem>
-                                    )}</SB3Downloader>
+                                    <SB3Downloader>{(className, downloadProjectCallback) => {
+                                        /* Also cached here (not just by the title-bar save icon,
+                                           which hides on narrow screens) for the web's
+                                           "Save before new project?" prompt. */
+                                        this._downloadProjectCallback = downloadProjectCallback;
+                                        return (
+                                            <MenuItem
+                                                className={className}
+                                                onClick={this.getSaveToComputerHandler(downloadProjectCallback)}
+                                            >
+                                                <FormattedMessage
+                                                    defaultMessage="Save"
+                                                    description="Menu bar item for saving the project"
+                                                    id="gui.menuBar.save"
+                                                />
+                                            </MenuItem>
+                                        );
+                                    }}</SB3Downloader>
                                     <SB3Downloader>{(className, downloadProjectCallback) => (
                                         <MenuItem
                                             className={className}
@@ -914,6 +988,7 @@ class MenuBar extends React.Component {
                             </React.Fragment>
                         )}
                     </div>
+                    <BoardMenu vm={this.props.vm} />
                     {/* <div
                         className={classNames(styles.menuBarItem)}
                     >
@@ -935,16 +1010,17 @@ class MenuBar extends React.Component {
                                         className={classNames(styles.titleFieldGrowable)}
                                     />
                                 </MenuBarItemTooltip>
-                                {/* Dirty indicator + last-saved timestamp */}
-                                {this.props.projectDirty && (
+                                {/* Dirty indicator + last-saved timestamp (desktop supplies its
+                                    own; the web uses the editor's changed flag + its own save time) */}
+                                {projectDirty && (
                                     <span
                                         className={styles.dirtyDot}
                                         title="Unsaved changes"
                                     >●</span>
                                 )}
-                                {this.props.lastSavedAt && !this.props.projectDirty && (
+                                {lastSavedAt && !projectDirty && (
                                     <span className={styles.lastSavedLabel}>
-                                        {`Saved ${new Date(this.props.lastSavedAt).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}`}
+                                        {`Saved ${new Date(lastSavedAt).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}`}
                                     </span>
                                 )}
                             </div>
@@ -1051,7 +1127,7 @@ class MenuBar extends React.Component {
                             checkedIcon={false}
                         />
                     </div>
-                    {isScratchDesktop() ? (
+                    {hasSettingsMenu ? (
                         <div
                             className={classNames(styles.menuBarItem, styles.hoverable, {
                                 [styles.active]: this.props.settingMenuOpen
@@ -1068,27 +1144,35 @@ class MenuBar extends React.Component {
                                 place={this.props.isRtl ? 'right' : 'left'}
                                 onRequestClose={this.props.onRequestCloseSetting}
                             >
+                                {(this.props.onClickCheckUpdate || this.props.onClickClearCache) && (
+                                    <MenuSection>
+                                        {this.props.onClickCheckUpdate && (
+                                            <MenuItem
+                                                isRtl={this.props.isRtl}
+                                                onClick={this.handleCheckUpdate}
+                                            >
+                                                {checkUpdate}
+                                            </MenuItem>
+                                        )}
+                                        {this.props.onClickClearCache && (
+                                            <MenuItem
+                                                isRtl={this.props.isRtl}
+                                                onClick={this.handleClearCache}
+                                            >
+                                                {clearCache}
+                                            </MenuItem>
+                                        )}
+                                    </MenuSection>
+                                )}
                                 <MenuSection>
-                                    <MenuItem
-                                        isRtl={this.props.isRtl}
-                                        onClick={this.handleCheckUpdate}
-                                    >
-                                        {checkUpdate}
-                                    </MenuItem>
-                                    <MenuItem
-                                        isRtl={this.props.isRtl}
-                                        onClick={this.handleClearCache}
-                                    >
-                                        {clearCache}
-                                    </MenuItem>
-                                </MenuSection>
-                                <MenuSection>
-                                    <MenuItem
-                                        isRtl={this.props.isRtl}
-                                        onClick={this.props.onClickInstallDriver}
-                                    >
-                                        {installDriver}
-                                    </MenuItem>
+                                    {this.props.onClickInstallDriver && (
+                                        <MenuItem
+                                            isRtl={this.props.isRtl}
+                                            onClick={this.props.onClickInstallDriver}
+                                        >
+                                            {installDriver}
+                                        </MenuItem>
+                                    )}
                                     {this.props.onClickDevicePermissions && (
                                         <MenuItem
                                             isRtl={this.props.isRtl}
@@ -1210,6 +1294,7 @@ MenuBar.propTypes = {
     onSetRealtimeConnection: PropTypes.func.isRequired,
     onSetRealtimeMode: PropTypes.func,
     onSetUpdate: PropTypes.func.isRequired,
+    onSetProjectUnchanged: PropTypes.func,
     onOpenConnectionModal: PropTypes.func,
     onOpenUploadProgress: PropTypes.func,
     peripheralName: PropTypes.string,
@@ -1282,6 +1367,7 @@ const mapDispatchToProps = dispatch => ({
     onRequestOpenAbout: () => dispatch(openAboutMenu()),
     onRequestCloseAbout: () => dispatch(closeAboutMenu()),
     onActivateMLTab: () => dispatch(activateTab(ML_TAB_INDEX)),
+    onSetProjectUnchanged: () => dispatch(setProjectUnchanged()),
     onClickNew: needSave => dispatch(requestNewProject(needSave)),
     onClickRemix: () => dispatch(remixProject()),
     onClickSave: () => dispatch(manualUpdateProject()),

@@ -1,10 +1,11 @@
 {
   "name": "openblock-gui",
   "version": "0.1.0",
-  "description": "GraphicaL User Interface for creating and running OpenBlock projects",
+  "description": "GraphicaL User Interface for creating and running RoboCoders Studio projects",
   "main": "./main/scratch-gui.js",
   "scripts": {
-    "build": "npm run clean && cross-env NODE_OPTIONS=--openssl-legacy-provider webpack --colors --bail",
+    "build": "npm run clean && cross-env NODE_OPTIONS=\"--openssl-legacy-provider --max-old-space-size=8192\" webpack --colors --bail",
+    "build:web": "cross-env NODE_ENV=production npm run build",
     "clean": "rimraf ./build && mkdirp build",
     "deploy": "touch build/.nojekyll && gh-pages -t -d build -m \"Build [skip ci]\"",
     "prune": "./prune-gh-pages.sh",

@@ -2,6 +2,7 @@ import bindAll from 'lodash.bindall';
 import debounce from 'lodash.debounce';
 import defaultsDeep from 'lodash.defaultsdeep';
 import makeToolboxXML from '../lib/make-toolbox-xml';
+import {featureOfBlock, UPLOAD_ONLY} from 'openblock-vm/src/io/live/opcodes';
 import PropTypes from 'prop-types';
 import React from 'react';
 import VMScratchBlocks from '../lib/blocks';
@@ -64,6 +65,9 @@ class Blocks extends React.Component {
             'handleCategorySelected',
             'handleConnectionModalStart',
             'handleDeviceExtensionAdded',
+            'handleExtensionNoLive',
+            'handleFeatureMissing',
+            'handleLiveBoardChange',
             'handleDeviceExtensionRemoved',
             'handleDeviceSelected',
             'handleDrop',
@@ -339,6 +343,7 @@ class Blocks extends React.Component {
         if (toolboxXML) {
             this.props.updateToolboxState(toolboxXML);
         }
+        this.markWorkspaceUnsupported();
     }
     updateToolbox () {
         this.toolboxUpdateTimeout = false;
@@ -351,6 +356,11 @@ class Blocks extends React.Component {
         const offset = this._pendingToolboxReset
             ? 0
             : this.workspace.toolbox_.getCategoryScrollOffset();
+        // Recycled flyout blocks keep their old disabled state (scratch-blocks reads the attribute only for new
+        // blocks), so rebuild them once when the live-mode greying changed.
+        const greyed = xml => ((xml || '').match(/<block type="[^"]+" disabled="true"/g) || []).join();
+        const greyingChanged = greyed(this.props.toolboxXML) !== greyed(this._renderedToolboxXML);
+        if (greyingChanged) this.workspace.getFlyout().setRecyclingEnabled(false);
         this.workspace.updateToolbox(this.props.toolboxXML);
         this._renderedToolboxXML = this.props.toolboxXML;
 
@@ -397,6 +407,8 @@ class Blocks extends React.Component {
             }
         }
 
+        if (greyingChanged) this.workspace.getFlyout().setRecyclingEnabled(true);
+
         const queue = this.toolboxUpdateQueue;
         this.toolboxUpdateQueue = [];
         queue.forEach(fn => fn());
@@ -413,6 +425,10 @@ class Blocks extends React.Component {
 
     attachVM () {
         this.workspace.addChangeListener(this.props.vm.blockListener);
+        // New or loaded blocks get the live-mode badge too.
+        this.workspace.addChangeListener(event => {
+            if (event.type === 'create') this.markWorkspaceUnsupportedSoon();
+        });
         this.flyoutWorkspace = this.workspace
             .getFlyout()
             .getWorkspace();
@@ -429,6 +445,10 @@ class Blocks extends React.Component {
         this.props.vm.addListener('SCRATCH_EXTENSION_REMOVED', this.handleScratchExtensionRemoved);
         this.props.vm.addListener('DEVICE_EXTENSION_ADDED', this.handleDeviceExtensionAdded);
         this.props.vm.addListener('DEVICE_EXTENSION_REMOVED', this.handleDeviceExtensionRemoved);
+        this.props.vm.addListener('DEVICE_EXTENSION_NO_LIVE', this.handleExtensionNoLive);
+        this.props.vm.addListener('LIVE_FEATURE_MISSING', this.handleFeatureMissing);
+        this.props.vm.addListener('PERIPHERAL_REALTIME_CONNECT_SUCCESS', this.handleLiveBoardChange);
+        this.props.vm.addListener('PERIPHERAL_DISCONNECTED', this.handleLiveBoardChange);
         this.props.vm.addListener('BLOCKSINFO_UPDATE', this.handleBlocksInfoUpdate);
         this.props.vm.addListener('PERIPHERAL_CONNECTED', this.handleStatusButtonUpdate);
         this.props.vm.addListener('PERIPHERAL_DISCONNECTED', this.handleStatusButtonUpdate);
@@ -448,6 +468,10 @@ class Blocks extends React.Component {
         this.props.vm.removeListener('SCRATCH_EXTENSION_ADDED', this.handleScratchExtensionAdded);
         this.props.vm.removeListener('SCRATCH_EXTENSION_REMOVED', this.handleScratchExtensionRemoved);
         this.props.vm.removeListener('DEVICE_EXTENSION_ADDED', this.handleDeviceExtensionAdded);
+        this.props.vm.removeListener('DEVICE_EXTENSION_NO_LIVE', this.handleExtensionNoLive);
+        this.props.vm.removeListener('LIVE_FEATURE_MISSING', this.handleFeatureMissing);
+        this.props.vm.removeListener('PERIPHERAL_REALTIME_CONNECT_SUCCESS', this.handleLiveBoardChange);
+        this.props.vm.removeListener('PERIPHERAL_DISCONNECTED', this.handleLiveBoardChange);
         this.props.vm.removeListener('DEVICE_EXTENSION_REMOVED', this.handleDeviceExtensionRemoved);
         this.props.vm.removeListener('BLOCKSINFO_UPDATE', this.handleBlocksInfoUpdate);
         this.props.vm.removeListener('PERIPHERAL_CONNECTED', this.handleStatusButtonUpdate);
@@ -526,6 +550,56 @@ class Blocks extends React.Component {
             this.props.onActivateColorPicker(callback);
         }
     }
+    /**
+     * Why a block cannot run in live mode: 'upload' (it has no live version) or 'firmware' (the connected board's
+     * firmware lacks the part it needs); null when it can.
+     * @param {string} type - block type.
+     * @return {?string} the reason.
+     */
+    liveUnsupported (type) {
+        if (!this.props.isRealtimeMode) return null;
+        const need = featureOfBlock(type);
+        if (need === UPLOAD_ONLY) return 'upload';
+        if (!need) return null;
+        const info = this.props.vm.getPeripheralInfo(this.props.deviceId);
+        const features = info && info.firmware ? info.firmware.features : null;
+        return features !== null && !(features & need) ? 'firmware' : null;
+    }
+    // Blocks the live mode cannot run are shown disabled in the palette (they cannot be dragged out).
+    markToolboxUnsupported (xml) {
+        if (!xml || !this.props.isRealtimeMode) return xml;
+        return xml.replace(/<block type="([^"]+)"/g, (match, type) => (
+            this.liveUnsupported(type) ? `${match} disabled="true"` : match));
+    }
+    // Blocks already in the workspace that live mode cannot run are greyed out, with a tooltip that says why.
+    markWorkspaceUnsupported () {
+        if (!this.workspace) return;
+        this.workspace.getAllBlocks().forEach(block => {
+            const root = block.getSvgRoot && block.getSvgRoot();
+            if (!root || !root.classList) return;
+            const reason = this.liveUnsupported(block.type);
+            const marked = root.classList.contains('liveUnsupported');
+            if (reason && !marked) {
+                root.classList.add('liveUnsupported');
+                block.liveOriginalTooltip = block.tooltip;
+                block.setTooltip(reason === 'upload' ? 'This block only works in Upload mode.' :
+                    'This board\'s live firmware cannot run this block. Use Upload mode or update the firmware.');
+            } else if (!reason && marked) {
+                root.classList.remove('liveUnsupported');
+                block.setTooltip(block.liveOriginalTooltip || '');
+            }
+        });
+    }
+    // Loading a project creates many blocks at once: one scan after they are all there.
+    markWorkspaceUnsupportedSoon () {
+        window.clearTimeout(this._markTimer);
+        this._markTimer = window.setTimeout(() => this.markWorkspaceUnsupported(), 100);
+    }
+    handleLiveBoardChange () {
+        const toolboxXML = this.getToolboxXML();
+        if (toolboxXML) this.props.updateToolboxState(toolboxXML);
+        this.markWorkspaceUnsupported();
+    }
     getToolboxXML () {
         // Use try/catch because this requires digging pretty deep into the VM
         // Code inside intentionally ignores several error situations (no stage, etc.)
@@ -542,12 +616,13 @@ class Blocks extends React.Component {
 
             const device = this.props.deviceData.find(item => item.deviceId === this.props.deviceId);
 
-            return makeToolboxXML(false, device, target.isStage, target.id, dynamicBlocksXML,
+            return this.markToolboxUnsupported(makeToolboxXML(false, device, target.isStage, target.id,
+                dynamicBlocksXML,
                 this.props.isRealtimeMode,
                 targetCostumes[targetCostumes.length - 1].name,
                 stageCostumes[stageCostumes.length - 1].name,
                 targetSounds.length > 0 ? targetSounds[targetSounds.length - 1].name : ''
-            );
+            ));
         } catch (error) {
             log.warn(error);
             return null;
@@ -708,6 +783,14 @@ class Blocks extends React.Component {
             this.props.updateToolboxState(this.deviceFakeToolboxHead + toolboxXML);
         }
     }
+    handleExtensionNoLive () {
+        this.props.onExtensionNeedsUpload();
+    }
+
+    handleFeatureMissing () {
+        this.props.onBoardLacksFeature();
+    }
+
     handleDeviceExtensionAdded (deviceExtensionsRegister) {
         if (deviceExtensionsRegister.defineMessages) {
             this.ScratchBlocks = deviceExtensionsRegister.defineMessages(this.ScratchBlocks);
@@ -992,6 +1075,8 @@ class Blocks extends React.Component {
             updateToolboxState,
             onActivateCustomProcedures,
             onCodeEditorIsUnlocked,
+            onExtensionNeedsUpload, // eslint-disable-line no-unused-vars
+            onBoardLacksFeature, // eslint-disable-line no-unused-vars
             onRequestCloseExtensionLibrary,
             onRequestCloseDeviceLibrary,
             onRequestCloseCustomProcedures,
@@ -1077,6 +1162,8 @@ Blocks.propTypes = {
     onActivateColorPicker: PropTypes.func,
     onActivateCustomProcedures: PropTypes.func,
     onCodeEditorIsUnlocked: PropTypes.func,
+    onExtensionNeedsUpload: PropTypes.func,
+    onBoardLacksFeature: PropTypes.func,
     onDeviceSelected: PropTypes.func,
     onOpenConnectionModal: PropTypes.func,
     onOpenSoundRecorder: PropTypes.func,
@@ -1219,7 +1306,9 @@ const mapDispatchToProps = dispatch => ({
         dispatch(setCodeEditorValue(value));
     },
     onSetSupportSwitchMode: state => dispatch(setSupportSwitchMode(state)),
-    onCodeEditorIsUnlocked: () => showAlertWithTimeout(dispatch, 'codeEditorIsUnlocked')
+    onCodeEditorIsUnlocked: () => showAlertWithTimeout(dispatch, 'codeEditorIsUnlocked'),
+    onExtensionNeedsUpload: () => showAlertWithTimeout(dispatch, 'extensionNeedsUpload'),
+    onBoardLacksFeature: () => showAlertWithTimeout(dispatch, 'boardLacksFeature')
 });
 
 export default errorBoundaryHOC('Blocks')(

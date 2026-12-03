@@ -4,6 +4,15 @@ import React from 'react';
 import {connect} from 'react-redux';
 import {projectTitleInitialState} from '../reducers/project-title';
 import downloadBlob from '../lib/download-blob';
+import {addModelRefToProject} from 'openblock-ml-studio';
+
+const isElectron = () => {
+    try {
+        return Boolean(window.require('electron').ipcRenderer);
+    } catch (_) {
+        return false;
+    }
+};
 /**
  * Project saver component passes a downloadProject function to its child.
  * It expects this child to be a function with the signature
@@ -38,6 +47,12 @@ class SB3Downloader extends React.Component {
             }
         } catch (_) { /* not in Electron / no active model — ignore */ }
         this.props.saveProjectSb3()
+            .then(content => {
+                // Web: record which ML model this project uses (ml-meta.json), as desktop's
+                // main process does on save, so reopening the file reconnects the model.
+                if (isElectron()) return content;
+                return addModelRefToProject(content, window.__openblockMLModel).catch(() => content);
+            })
             .then(content => {
                 if (this.props.onSaveFinished) {
                     this.props.onSaveFinished();

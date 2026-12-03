@@ -4,6 +4,7 @@ import assetDragReducer, {assetDragInitialState} from './asset-drag';
 import cardsReducer, {cardsInitialState} from './cards';
 import colorPickerReducer, {colorPickerInitialState} from './color-picker';
 import connectionModalReducer, {connectionModalInitialState} from './connection-modal';
+import setupWizardReducer, {setupWizardInitialState} from './setup-wizard';
 import customProceduresReducer, {customProceduresInitialState} from './custom-procedures';
 import blockDragReducer, {blockDragInitialState} from './block-drag';
 import editorTabReducer, {editorTabInitialState} from './editor-tab';
@@ -46,6 +47,7 @@ const guiInitialState = {
     code: codeInitialState,
     colorPicker: colorPickerInitialState,
     connectionModal: connectionModalInitialState,
+    setupWizard: setupWizardInitialState,
     customProcedures: customProceduresInitialState,
     device: deviceInitialState,
     deviceData: deviceDataInitialState,
@@ -151,6 +153,7 @@ const guiReducer = combineReducers({
     code: codeReducer,
     colorPicker: colorPickerReducer,
     connectionModal: connectionModalReducer,
+    setupWizard: setupWizardReducer,
     customProcedures: customProceduresReducer,
     device: deviceReducer,
     deviceData: deviceDataReducer,

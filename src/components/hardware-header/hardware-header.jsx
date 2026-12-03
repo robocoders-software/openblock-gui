@@ -8,6 +8,8 @@ import {defineMessages, FormattedMessage, intlShape} from 'react-intl';
 import {STAGE_DISPLAY_SIZES} from '../../lib/layout-constants';
 import {getStageDimensions} from '../../lib/screen-utils.js';
 
+import MoreMenu from './more-menu.jsx';
+
 import styles from './hardware-header.css';
 
 import largeStageIcon from './icon--large-stage.svg';
@@ -43,11 +45,36 @@ const HardwareHeaderComponent = props => {
         onSetStageLarge,
         onSetStageSmall,
         onSetStageHide,
+        onOpenFlasher,
+        onOpenCompile,
+        onOpenWifi,
+        onTest,
+        onUpdateFirmware,
         onUpload,
-        stageSize
+        firmwareOutdated,
+        webUploadBlocker,
+        stageSize,
+        webUploadReady
     } = props;
     const stageDimensions = getStageDimensions(stageSize === STAGE_DISPLAY_SIZES.hide ?
         STAGE_DISPLAY_SIZES.small : stageSize, null);
+    const menuItems = [
+        onOpenCompile && {
+            label: 'Compile',
+            hint: 'Where programs are built',
+            onClick: onOpenCompile
+        },
+        onOpenFlasher && {
+            label: 'Firmware',
+            hint: 'Flash a ready-made ESP program',
+            onClick: onOpenFlasher
+        },
+        onOpenWifi && {
+            label: 'Wi-Fi and Bluetooth',
+            hint: 'Upload without a cable',
+            onClick: onOpenWifi
+        }
+    ].filter(Boolean);
     return (
         <Box
             className={classNames(
@@ -56,14 +83,13 @@ const HardwareHeaderComponent = props => {
             style={{width: stageDimensions.width + 2}}
         >
             <div className={styles.uploadGroup}>
-                <div
-                    className={classNames(
-                        styles.uploadButton,
-                    )}
+                <button
+                    className={styles.primaryButton}
                     onClick={onUpload}
+                    type="button"
                 >
                     <img
-                        alt={props.intl.formatMessage(messages.uploadMessage)}
+                        alt=""
                         className={styles.uploadIcon}
                         draggable={false}
                         src={uploadIcon}
@@ -73,7 +99,54 @@ const HardwareHeaderComponent = props => {
                         description="Button to upload program"
                         id="gui.hardwareHeader.upload"
                     />
-                </div>
+                </button>
+                {onTest ? (
+                    <button
+                        className={styles.quietButton}
+                        onClick={onTest}
+                        title="Flash a built-in blink to check the board and cable. No build needed."
+                        type="button"
+                    >
+                        <FormattedMessage
+                            defaultMessage="Test board"
+                            description="Button to flash a built-in blink test"
+                            id="gui.hardwareHeader.testBoard"
+                        />
+                    </button>
+                ) : null}
+                {menuItems.length ? <MoreMenu items={menuItems} /> : null}
+                {webUploadBlocker ? (
+                    <span
+                        className={classNames(styles.status, styles.statusOff)}
+                        title={webUploadBlocker === 'insecure' ?
+                            'Browser upload needs https. Open this page over https, or use the Link app.' :
+                            'This browser cannot upload directly. Use Chrome, Edge or Opera, or the Link app.'}
+                    >
+                        <span className={styles.statusDot} />
+                        {'No browser upload'}
+                    </span>
+                ) : null}
+                {firmwareOutdated ? (
+                    <button
+                        className={classNames(styles.status, styles.statusWarn, styles.statusButton)}
+                        onClick={onUpdateFirmware}
+                        title="A newer live-mode firmware is available. Click to update the board."
+                        type="button"
+                    >
+                        <span className={styles.statusDot} />
+                        {'Update firmware'}
+                    </button>
+                ) : null}
+                {webUploadReady && !webUploadBlocker ? (
+                    <span
+                        aria-label="Browser upload is ready"
+                        className={classNames(styles.status, styles.statusOn)}
+                        role="img"
+                        title="Uploads go straight from this browser. Pick your board when you click Upload."
+                    >
+                        <span className={styles.statusDot} />
+                    </span>
+                ) : null}
             </div>
             <div className={styles.stageSizeToggleGroup}>
                 <div>
@@ -135,7 +208,15 @@ const HardwareHeaderComponent = props => {
 
 HardwareHeaderComponent.propTypes = {
     intl: intlShape,
+    onOpenFlasher: PropTypes.func,
+    onOpenCompile: PropTypes.func,
+    onTest: PropTypes.func,
+    onUpdateFirmware: PropTypes.func,
+    firmwareOutdated: PropTypes.bool,
+    webUploadBlocker: PropTypes.string,
+    onOpenWifi: PropTypes.func,
     onUpload: PropTypes.func.isRequired,
+    webUploadReady: PropTypes.bool,
     onSetStageLarge: PropTypes.func.isRequired,
     onSetStageSmall: PropTypes.func.isRequired,
     onSetStageHide: PropTypes.func.isRequired,

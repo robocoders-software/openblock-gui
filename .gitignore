@@ -17,3 +17,7 @@ translations/
 # Environment
 .env
 .env.*
+
+# Third-party AVR WebAssembly compiler (fetched, see scripts/fetch-avr-wasm.sh)
+static/avr-wasm/
+static/resources/

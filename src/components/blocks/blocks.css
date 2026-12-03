@@ -97,3 +97,9 @@
     min-width: auto;
     min-height: auto;
 }
+
+/* Blocks the live mode (or the connected board's firmware) cannot run. */
+.blocks :global(.liveUnsupported) {
+    opacity: 0.4;
+    filter: grayscale(1);
+}

@@ -23,6 +23,27 @@ import {
 import {
     closeFileMenu
 } from '../reducers/menus';
+import {
+    readModelRef, importRcmlFile, loadWebMLProjects, addWebMLProject, activateStoredModel
+} from 'openblock-ml-studio';
+
+const isElectron = () => {
+    try {
+        return Boolean(window.require('electron').ipcRenderer);
+    } catch (_) {
+        return false;
+    }
+};
+
+/* Ask the user for a file; resolves null if they cancel the picker. */
+const pickFile = accept => new Promise(resolve => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = accept;
+    input.onchange = () => resolve(input.files[0] || null);
+    input.addEventListener('cancel', () => resolve(null));
+    input.click();
+});
 
 const messages = defineMessages({
     loadError: {
@@ -158,12 +179,85 @@ const SBFileUploaderHOC = function (WrappedComponent) {
                 }
             }
 
+            /* Web: there is no main process to read the model reference, so do it here,
+               with the same choices as desktop when the model isn't in this browser. */
+            this._webModelRef = null;
+            if (!isElectron() && this.fileToUpload) {
+                const proceed = await this.resolveWebModelRef(this.fileToUpload);
+                if (!proceed) {
+                    this.removeFileObjects();
+                    this.props.closeFileMenu();
+                    return;
+                }
+            }
+
             /* Blank the workspace immediately so old blocks don't show during load */
             this.props.onLoadingStarted();
             this.props.requestProjectUpload(this.props.loadingState);
             this.props.closeFileMenu();
         }
 
+        /* Web: find the ML model the project uses (ml-meta.json) and make sure it's in this
+           browser. Sets this._webModelRef for onload(). Resolves false if the user cancels. */
+        async resolveWebModelRef (file) {
+            const ref = await readModelRef(file);
+            if (!ref) return true; // project doesn't use an ML model
+            const known = loadWebMLProjects().find(p => p.id === ref.id);
+            if (known) {
+                this._webModelRef = {...ref, trained: ref.trained || !!known.trained};
+                return true;
+            }
+            if (ref.bundled) {
+                // Old-format .rc carries the model itself — import it from the same file.
+                try {
+                    addWebMLProject(await importRcmlFile(file));
+                    this._webModelRef = ref;
+                    return true;
+                } catch (_) { /* fall through to the missing-model prompt */ }
+            }
+            const idx = await showAppDialog({
+                type: 'warning',
+                title: 'ML Model Not Found',
+                message: `This project uses the ML model "${ref.name || 'Unknown'}" (${ref.type}), ` +
+                    'which is not in this browser.',
+                detail: 'Import the model file (.rcml) to enable its ML blocks, continue without ML ' +
+                    '(blocks stay but won’t predict), or cancel opening.',
+                buttons: ['Import Model…', 'Continue without ML', 'Cancel'],
+                defaultId: 0
+            });
+            if (idx === 2) return false;
+            if (idx === 0) {
+                const modelFile = await pickFile('.rcml,.rc');
+                if (!modelFile) return false; // import cancelled — abort so the user can retry
+                try {
+                    const imported = await importRcmlFile(modelFile,
+                        {existingIds: loadWebMLProjects().map(p => p.id)});
+                    addWebMLProject(imported);
+                    if (imported.id === ref.id) {
+                        this._webModelRef = {...ref, trained: imported.trained};
+                        return true;
+                    }
+                    await showAppDialog({
+                        type: 'warning',
+                        title: 'Different Model',
+                        message: `"${imported.name}" was imported, but it isn't the model this project uses.`,
+                        detail: 'The project will open without its ML predictions.',
+                        buttons: ['OK']
+                    });
+                } catch (e) {
+                    await showAppDialog({
+                        type: 'error',
+                        title: 'Import Failed',
+                        message: e.message || 'Could not import this model file.',
+                        detail: 'The project will open without its ML predictions.',
+                        buttons: ['OK']
+                    });
+                }
+            }
+            // Continue without ML (or the import didn't provide this project's model).
+            window.__openblockMLSkipRestore = true;
+            return true;
+        }
         /* Returns a promise resolving to 'save', 'discard', or 'cancel'. */
         showSaveBeforeOpenDialog () {
             return showAppDialog({
@@ -265,6 +359,19 @@ const SBFileUploaderHOC = function (WrappedComponent) {
                         }
                     } catch (_) { /* preload failed; model will be set by training page on visit */ }
                 }
+                /* Web equivalent of the preload above: set the referenced model's type/labels
+                   before loading so the ML blocks render correctly, or clear any model left
+                   over from the previous project so it isn't wrongly carried into this one. */
+                const webModelRef = !_mlIpc && !window.__openblockMLSkipRestore ? this._webModelRef : null;
+                if (!_mlIpc) {
+                    window.__openblockMLModel = webModelRef ? {
+                        projectId: webModelRef.id,
+                        projectName: webModelRef.name,
+                        type: webModelRef.type,
+                        labels: webModelRef.labels || [],
+                        trainingStatus: webModelRef.trained ? 'ready' : 'idle'
+                    } : null;
+                }
                 let loadingSuccess = false;
                 this.props.vm.loadProject(result)
                     .then(() => {
@@ -273,6 +380,13 @@ const SBFileUploaderHOC = function (WrappedComponent) {
                             this.props.onSetProjectTitle(uploadedProjectTitle);
                         }
                         loadingSuccess = true;
+                        // Web: now load the trained classifier so the ML blocks actually predict.
+                        if (webModelRef) {
+                            const em = this.props.vm.extensionManager;
+                            activateStoredModel(webModelRef)
+                                .then(() => em && em.refreshBlocks && em.refreshBlocks())
+                                .catch(() => {});
+                        }
                     })
                     .catch(error => {
                         log.warn('[sb-file-uploader] loadProject failed:', error);

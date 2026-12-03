@@ -304,6 +304,51 @@ const alerts = [
         maxDisplaySecs: 5
     },
     {
+        alertId: 'extensionNeedsUpload',
+        alertType: AlertTypes.STANDARD,
+        clearList: ['extensionNeedsUpload'],
+        closeButton: true,
+        content: (
+            <FormattedMessage
+                defaultMessage="This extension only works in Upload mode. Switch to Upload mode to use its blocks."
+                description="Message shown when an extension has no live-mode blocks"
+                id="gui.alerts.extensionNeedsUpload"
+            />
+        ),
+        level: AlertLevels.WARN,
+        maxDisplaySecs: 8
+    },
+    {
+        alertId: 'boardLacksFeature',
+        alertType: AlertTypes.STANDARD,
+        clearList: ['boardLacksFeature'],
+        closeButton: true,
+        content: (
+            <FormattedMessage
+                defaultMessage="A block needs a part this board's live firmware lacks. Use Upload mode or update it."
+                description="Message shown when a live block needs a part the firmware does not carry"
+                id="gui.alerts.boardLacksFeature"
+            />
+        ),
+        level: AlertLevels.WARN,
+        maxDisplaySecs: 8
+    },
+    {
+        alertId: 'webSerialUnsupported',
+        alertType: AlertTypes.STANDARD,
+        clearList: ['webSerialUnsupported'],
+        closeButton: true,
+        content: (
+            <FormattedMessage
+                defaultMessage="Browser upload needs Chrome, Edge or Opera over https. Otherwise use the Link app."
+                description="Message indicating that browser upload needs Web Serial"
+                id="gui.alerts.webSerialUnsupported"
+            />
+        ),
+        level: AlertLevels.WARN,
+        maxDisplaySecs: 8
+    },
+    {
         alertId: 'codeEditorIsLocked',
         alertType: AlertTypes.STANDARD,
         clearList: ['codeEditorIsLocked', 'codeEditorIsUnlocked'],

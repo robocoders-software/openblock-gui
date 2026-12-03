@@ -33,6 +33,7 @@ import Alerts from '../../containers/alerts.jsx';
 import DragLayer from '../../containers/drag-layer.jsx';
 import ConnectionModal from '../../containers/connection-modal.jsx';
 import UploadProgress from '../../containers/upload-progress.jsx';
+import SetupWizard from '../../containers/setup-wizard.jsx';
 import TelemetryModal from '../telemetry-modal/telemetry-modal.jsx';
 import UpdateModal from '../../containers/update-modal.jsx';
 
@@ -44,7 +45,9 @@ import {
     MLProjectsPage, MLTrainingPage, CreateProjectModal,
     deleteProjectFS,
     setActiveModel,
-    loadImageProject, loadAudioProject, loadTextProject
+    loadImageProject, loadAudioProject, loadTextProject,
+    exportProjectToRcml, importRcmlFile,
+    ML_PROJECTS_STORAGE_KEY, ML_PROJECTS_CHANGED_EVENT
 } from 'openblock-ml-studio';
 import addExtensionIcon from './icon--extensions.svg';
 import codeIcon from './icon--code.svg';
@@ -79,6 +82,9 @@ const projectHasMLBlocks = vm => {
     }
 };
 
+// Set to false to hide the AI & ML tab (also hide the home-screen card if you do).
+const SHOW_ML_TAB = true;
+
 const GUIComponent = props => {
     const {
         accountNavOpen,
@@ -107,6 +113,7 @@ const GUIComponent = props => {
         children,
         connectionModalVisible,
         uploadProgressVisible,
+        setupWizardVisible,
         costumeLibraryVisible,
         costumesTabVisible,
         updateModalVisible,
@@ -181,7 +188,7 @@ const GUIComponent = props => {
         ...componentProps
     } = omit(props, 'dispatch');
     /* ── ML project helpers (defined before hooks) ── */
-    const ML_STORAGE_KEY = 'robocoders_ml_projects';
+    const ML_STORAGE_KEY = ML_PROJECTS_STORAGE_KEY;
     const loadMLProjects = () => {
         try {
             return JSON.parse(localStorage.getItem(ML_STORAGE_KEY) || '[]');
@@ -251,38 +258,39 @@ const GUIComponent = props => {
     const importMLProject = useCallback(() => {
         const input = document.createElement('input');
         input.type = 'file';
-        input.accept = '.json,.mlproject';
-        input.onchange = e => {
+        input.accept = '.rcml,.rc';
+        input.onchange = async e => {
             const file = e.target.files[0];
             if (!file) return;
-            const reader = new FileReader();
-            reader.onload = evt => {
-                try {
-                    const p = JSON.parse(evt.target.result);
-                    if (!p.name || !p.type) throw new Error('Invalid project file');
-                    const imported = {
-                        ...p,
-                        id: genMLId(),
-                        createdAt: Date.now(),
-                        updatedAt: Date.now(),
-                        trained: false,
-                        trainingData: {}
-                    };
-                    setMlProjects(prev => {
-                        const next = [...prev, imported];
-                        saveMLProjects(next);
-                        return next;
-                    });
-                    setActiveMLProject(imported);
-                    setMlView('training');
-                } catch (err) {
-                    console.error('[MLStudio] Import failed:', err);
+            try {
+                // Keep the model's original id (blocks projects reference it) unless taken.
+                const imported = await importRcmlFile(file,
+                    {existingIds: loadMLProjects().map(p => p.id)});
+                setMlProjects(prev => {
+                    const next = [...prev, imported];
+                    saveMLProjects(next);
+                    return next;
+                });
+                setActiveMLProject(imported);
+                setMlView('training');
+            } catch (err) {
+                console.error('[MLStudio] Import failed:', err);
+                if (onShowMessageBox) {
+                    onShowMessageBox('alert', err.message || 'Could not import this model file.');
                 }
-            };
-            reader.readAsText(file);
+            }
         };
         input.click();
-    }, []);
+    }, [onShowMessageBox]);
+
+    const exportMLProject = useCallback(project => {
+        exportProjectToRcml(project).catch(err => {
+            console.error('[MLStudio] Export failed:', err);
+            if (onShowMessageBox) {
+                onShowMessageBox('alert', err.message || 'Could not export this model.');
+            }
+        });
+    }, [onShowMessageBox]);
 
     const updateMLProject = useCallback(updated => {
         setMlProjects(prev => {
@@ -302,6 +310,14 @@ const GUIComponent = props => {
     useEffect(() => {
         if (mlTabVisible) setMlProjects(loadMLProjects());
     }, [mlTabVisible]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    // Also re-sync when something outside this component adds a model (e.g. File ▸ Open
+    // importing the .rcml a blocks project needs).
+    useEffect(() => {
+        const handler = () => setMlProjects(loadMLProjects());
+        window.addEventListener(ML_PROJECTS_CHANGED_EVENT, handler);
+        return () => window.removeEventListener(ML_PROJECTS_CHANGED_EVENT, handler);
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Clear transient ML loading state when the desktop starts a fresh blocks project.
     // ML project list and the active training view are intentionally preserved —
@@ -478,6 +494,20 @@ const GUIComponent = props => {
             }
 
             if (!vm.extensionManager.isExtensionLoaded('teachableMachine')) return;
+            // Web: sb-file-uploader-hoc has already resolved the project's model (there is no
+            // main process to ask). Mirror desktop's "no ML data" branch below: if the project
+            // has no model and no ML blocks, drop the ML category left over from the previous
+            // project; if it has ML blocks, keep the extension so they stay editable.
+            let isDesktop = false;
+            try {
+                isDesktop = Boolean(window.require('electron').ipcRenderer);
+            } catch (_) { /* web */ }
+            if (!isDesktop) {
+                if (!window.__openblockMLModel && !projectHasMLBlocks(vm)) {
+                    vm.extensionManager.unloadExtension('teachableMachine');
+                }
+                return;
+            }
             try {
                 const ipc = window.require && window.require('electron').ipcRenderer;
                 if (!ipc) return;
@@ -792,6 +822,11 @@ const GUIComponent = props => {
                         vm={vm}
                     />
                 ) : null}
+                {setupWizardVisible ? (
+                    <SetupWizard
+                        vm={vm}
+                    />
+                ) : null}
                 {costumeLibraryVisible ? (
                     <CostumeLibrary
                         vm={vm}
@@ -918,11 +953,13 @@ const GUIComponent = props => {
                                             id="gui.gui.soundsTab"
                                         />
                                     </Tab>
-                                    <Tab
-                                        className={tabClassNames.tab}
-                                    >
-                                        {'AI & ML'}
-                                    </Tab>
+                                    {SHOW_ML_TAB ? (
+                                        <Tab
+                                            className={tabClassNames.tab}
+                                        >
+                                            {'AI & ML'}
+                                        </Tab>
+                                    ) : null}
                                 </TabList>
                                 <TabPanel className={tabClassNames.tabPanel}>
                                     <Box className={styles.blocksWrapper}>
@@ -964,7 +1001,7 @@ const GUIComponent = props => {
                                         onShowMessageBox={onShowMessageBox}
                                     /> : null}
                                 </TabPanel>
-                                <TabPanel className={classNames(tabClassNames.tabPanel, styles.mlTabPanel)}>
+                                {SHOW_ML_TAB ? (<TabPanel className={classNames(tabClassNames.tabPanel, styles.mlTabPanel)}>
                                     {mlTabVisible ? (
                                         <div className={styles.mlPanelWrapper}>
                                             {mlView === 'projects' ? (
@@ -978,6 +1015,7 @@ const GUIComponent = props => {
                                                         }}
                                                         onDelete={deleteMLProject}
                                                         onImport={importMLProject}
+                                                        onExport={exportMLProject}
                                                     />
                                                     {showCreateModal && (
                                                         <CreateProjectModal
@@ -1009,7 +1047,7 @@ const GUIComponent = props => {
                                             )}
                                         </div>
                                     ) : null}
-                                </TabPanel>
+                                </TabPanel>) : null}
                             </Tabs>
                             {/*
                                     backpackVisible ? (
