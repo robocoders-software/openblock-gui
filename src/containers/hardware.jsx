@@ -92,8 +92,7 @@ Hardware.propTypes = {
 const mapStateToProps = state => ({
     codeEditorValue: state.scratchGui.code.codeEditorValue,
     deviceType: state.scratchGui.device.deviceType,
-    isCodeEditorLocked: state.scratchGui.code.isCodeEditorLocked,
-    isRealtimeMode: state.scratchGui.programMode.isRealtimeMode
+    isCodeEditorLocked: state.scratchGui.code.isCodeEditorLocked
 });
 
 const mapDispatchToProps = dispatch => ({

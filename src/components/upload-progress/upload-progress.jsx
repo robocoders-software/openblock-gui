@@ -10,6 +10,7 @@ import ScrollableFeed from 'react-scrollable-feed';
 import Box from '../box/box.jsx';
 import Modal from '../../containers/modal.jsx';
 import Dots from '../connection-modal/dots.jsx';
+import LaptopIcon from '../connection-modal/laptop-icon.jsx';
 
 import styles from './upload-progress.css';
 import stepStyles from './upload-steps.css';
@@ -21,54 +22,6 @@ const PHASES = keyMirror({
     timeout: null,
     aborted: null
 });
-
-// The five steps every browser upload shows, whatever the board.
-const STEPS = [
-    ['generate', 'Generate'],
-    ['prepare', 'Prepare'],
-    ['connect', 'Connect'],
-    ['transfer', 'Transfer'],
-    ['restart', 'Restart']
-];
-const NODE_GLYPH = {done: '\u2713', unconfirmed: '!', failed: '\u2715', skipped: '\u2013'};
-
-const StepWire = ({stages, percent}) => (
-    <ol
-        aria-label="Upload steps"
-        className={stepStyles.steps}
-        style={{listStyle: 'none', margin: 0}}
-    >
-        {STEPS.map(([id, label], index) => {
-            const s = stages[id] || {status: 'pending', detail: ''};
-            const state = stepStyles[`step${s.status[0].toUpperCase()}${s.status.slice(1)}`];
-            return (
-                <li
-                    className={classNames(stepStyles.step, state)}
-                    key={id}
-                >
-                    <div className={stepStyles.node}>{NODE_GLYPH[s.status] || index + 1}</div>
-                    <div className={stepStyles.label}>{label}</div>
-                    <div className={stepStyles.detail}>
-                        {s.detail}
-                        {id === 'transfer' && s.status === 'active' && percent !== null ? (
-                            <div className={stepStyles.bar}>
-                                <div
-                                    className={stepStyles.barFill}
-                                    style={{width: `${percent}%`}}
-                                />
-                            </div>
-                        ) : null}
-                    </div>
-                </li>
-            );
-        })}
-    </ol>
-);
-
-StepWire.propTypes = {
-    percent: PropTypes.number,
-    stages: PropTypes.object // eslint-disable-line react/forbid-prop-types
-};
 
 const legacyTrack = {width: 240, height: 8, background: '#d9e3f2', borderRadius: 4, overflow: 'hidden'};
 
@@ -92,116 +45,224 @@ Terminal.propTypes = {
     textClassName: PropTypes.string
 };
 
-// What happened and what to do next, under the step wire.
-const Banner = props => {
-    if (props.phase === PHASES.success && props.outcome === 'clean') {
-        return (
-            <div
-                className={stepStyles.banner}
-                role="status"
-            >
-                <div className={stepStyles.bannerTitle}>
-                    <FormattedMessage
-                        defaultMessage="Uploaded and verified. Board restarted."
-                        description="Prompt for upload success"
-                        id="gui.uploadProgress.uploadVerified"
-                    />
-                </div>
-            </div>
-        );
-    }
-    if (props.phase === PHASES.success && props.outcome === 'caveat') {
-        return (
-            <div
-                className={classNames(stepStyles.banner, stepStyles.bannerCaveat)}
-                role="status"
-            >
-                <div className={stepStyles.bannerTitle}>
-                    <FormattedMessage
-                        defaultMessage="Program transferred and verified."
-                        description="Upload finished but the restart was not confirmed"
-                        id="gui.uploadProgress.uploadTransferred"
-                    />
-                </div>
-                <div className={stepStyles.bannerBody}>
-                    <FormattedMessage
-                        defaultMessage={'The restart could not be confirmed. Check the board\'s light or press ' +
-                            'its RESET button.'}
-                        description="What to do when the restart was not seen"
-                        id="gui.uploadProgress.uploadUnconfirmed"
-                    />
-                </div>
-            </div>
-        );
-    }
-    if (props.phase === PHASES.success && props.outcome === 'manual') {
-        return (
-            <div
-                className={classNames(stepStyles.banner, stepStyles.bannerCaveat)}
-                role="status"
-            >
-                <div className={stepStyles.bannerTitle}>
-                    <FormattedMessage
-                        defaultMessage="File downloaded."
-                        description="Upload finished by a manual file copy"
-                        id="gui.uploadProgress.uploadManual"
-                    />
-                </div>
-                <div className={stepStyles.bannerBody}>
-                    {'Drag code.uf2 onto the board drive to finish. Hold BOOTSEL while plugging the board in so the ' +
-                        'drive appears.'}
-                </div>
-            </div>
-        );
-    }
-    if (props.phase === PHASES.error || props.phase === PHASES.timeout) {
-        return (
-            <div
-                className={classNames(stepStyles.banner, stepStyles.bannerError)}
-                role="alert"
-            >
-                <div className={stepStyles.bannerTitle}>
-                    {props.phase === PHASES.timeout ? (
-                        <FormattedMessage
-                            defaultMessage="The upload stopped answering."
-                            description="Prompt for upload timeout"
-                            id="gui.uploadProgress.uploadTimeoutBanner"
-                        />
-                    ) : (
-                        <FormattedMessage
-                            defaultMessage="The upload did not finish."
-                            description="Prompt for upload error"
-                            id="gui.uploadProgress.uploadErrorBanner"
-                        />
-                    )}
-                </div>
-                {props.recovery ? <div className={stepStyles.bannerBody}>{props.recovery}</div> : null}
-            </div>
-        );
-    }
-    if (props.phase === PHASES.aborted) {
-        return (
-            <div
-                className={classNames(stepStyles.banner, stepStyles.bannerCaveat)}
-                role="status"
-            >
-                <div className={stepStyles.bannerTitle}>
-                    <FormattedMessage
-                        defaultMessage="Upload cancelled."
-                        description="Prompt for upload aborted"
-                        id="gui.uploadProgress.uploadAbortedBanner"
-                    />
-                </div>
-            </div>
-        );
-    }
-    return null;
+// The browser uploader's steps, grouped by where the work happens: on this computer (build), along the cable or
+// radio link (send), on the board (start).
+const ORDER = ['generate', 'prepare', 'connect', 'transfer', 'restart'];
+const GROUPS = [['generate', 'prepare'], ['connect', 'transfer'], ['restart']];
+const SETTLED = ['done', 'skipped', 'unconfirmed'];
+
+const TITLES = {program: 'Uploading your program', live: 'Getting the board ready for Run'};
+const DONE = {
+    program: {title: 'Your program is on the board', text: 'It runs by itself now, even without this computer.'},
+    live: {title: 'Ready to Run', text: 'Press Run to start your blocks on the board.'}
+};
+const KEEP = {
+    cable: 'Keep the cable plugged in and this page open.',
+    bluetooth: 'Keep the board close and this page open.',
+    wifi: 'Keep the board switched on and this page open.'
+};
+const NODE = {ok: '✓', act: '!', off: '–'};
+
+// The furthest step the upload has reached, and how far along the line the marker sits (0 laptop, 100 board).
+const progressOf = (stages, percent) => {
+    const id = ORDER.slice().reverse()
+        .find(key => stages[key]) || 'generate';
+    const step = stages[id] || {status: 'pending', detail: ''};
+    let at = 0;
+    if (id === 'connect') at = 6;
+    if (id === 'transfer') at = step.status === 'done' ? 94 : 6 + ((percent || 0) * 0.88); // stops where it failed
+    if (id === 'restart') at = 100;
+    return {id, step, at};
 };
 
-Banner.propTypes = {
+// What is happening right now, in plain words. Connect and restart carry the uploader's own instructions
+// (pick the board in the popup, double-tap RESET...), so those are shown as they come.
+const sentenceFor = (id, step, percent, job) => {
+    if (id === 'prepare') {
+        return job === 'live' ? 'Getting the live program ready' :
+            'Building your program. This takes about 20 seconds.';
+    }
+    if (id === 'connect') return step.detail || 'Connecting to the board';
+    if (id === 'transfer') return percent === null ? 'Sending to the board' : `Sending to the board: ${percent}%`;
+    if (id === 'restart') return step.detail || 'Starting the board';
+    return 'Checking your program';
+};
+
+// Title, sentence, hint and colour for the whole window, from the phase and the steps.
+const viewOf = props => {
+    const job = (props.stages.job && props.stages.job.status) || 'program';
+    const via = (props.stages.job && props.stages.job.detail) || 'cable';
+    const {id, step, at} = progressOf(props.stages, props.percent);
+    const done = DONE[job] || DONE.program;
+    if (props.phase === PHASES.success && props.outcome === 'manual') {
+        return {tone: 'act',
+            at,
+            title: 'Almost done',
+            text: 'Drag code.uf2 onto the board drive to finish. ' +
+            'Hold BOOTSEL while plugging the board in so the drive appears.'};
+    }
+    if (props.phase === PHASES.success && props.outcome === 'caveat') {
+        return {tone: 'act',
+            at: 100,
+            title: done.title,
+            text: 'The board did not show that it restarted. ' +
+            'If nothing happens, press its RESET button.'};
+    }
+    if (props.phase === PHASES.success) return {tone: 'ok', at: 100, title: done.title, text: done.text};
+    if (props.phase === PHASES.aborted) {
+        return {tone: 'off', at, title: 'Upload cancelled', text: 'Nothing was changed on the board.'};
+    }
+    if (props.phase === PHASES.error || props.phase === PHASES.timeout) {
+        const failed = ORDER.map(key => props.stages[key]).find(s => s && s.status === 'failed');
+        return {
+            tone: 'act',
+            at,
+            title: props.phase === PHASES.timeout ? 'The upload stopped answering' : 'The upload didn\'t finish',
+            text: (failed && failed.detail) || 'The board stopped answering.',
+            hint: props.recovery
+        };
+    }
+    return {
+        tone: 'busy',
+        at,
+        title: TITLES[job] || TITLES.program,
+        text: sentenceFor(id, step, props.percent, job),
+        hint: ['connect', 'transfer', 'restart'].includes(id) ? KEEP[via] : ''
+    };
+};
+
+// Under each part of the line: done, happening now, failed, or still to come.
+const groupState = (stages, group, phase) => {
+    const states = group.map(key => (stages[key] ? stages[key].status : 'pending'));
+    if (states.includes('failed')) return 'failed';
+    if (states.every(s => SETTLED.includes(s))) return 'done';
+    if (states.some(s => s !== 'pending') || (group.includes('connect') && stages.connect)) {
+        return phase === PHASES.uploading ? 'active' : 'pending';
+    }
+    return 'pending';
+};
+
+const StagedUpload = props => {
+    const view = viewOf(props);
+    const job = (props.stages.job && props.stages.job.status) || 'program';
+    const via = (props.stages.job && props.stages.job.detail) || 'cable';
+    const labels = [job === 'live' ? 'Prepare' : 'Build', 'Send', 'Start'];
+    const finished = props.phase !== PHASES.uploading;
+    const failed = props.phase === PHASES.error || props.phase === PHASES.timeout;
+    const countdown = (props.phase === PHASES.success || props.phase === PHASES.aborted) &&
+        props.outcome !== 'caveat' && props.outcome !== 'manual' && props.autoCloseCount !== 0 ?
+        ` (${props.autoCloseCount / 1000}s)` : '';
+    return (
+        <Box
+            className={classNames(styles.body, stepStyles.run)}
+            onClick={props.onStopAutoClose}
+        >
+            <div
+                aria-live="polite"
+                className={stepStyles.copy}
+                role={failed ? 'alert' : 'status'}
+            >
+                <h3 className={stepStyles.title}>{view.title}</h3>
+            </div>
+            <div
+                className={classNames(stepStyles.link, stepStyles[`tone-${view.tone}`],
+                    via === 'bluetooth' && stepStyles.wireless)}
+            >
+                <LaptopIcon className={stepStyles.laptop} />
+                <div className={stepStyles.wire}>
+                    <div
+                        className={stepStyles.fill}
+                        style={{width: `${view.at}%`}}
+                    />
+                    <span
+                        className={stepStyles.marker}
+                        style={{left: `${view.at}%`}}
+                    >
+                        {NODE[view.tone] || ''}
+                    </span>
+                </div>
+                <img
+                    alt=""
+                    className={stepStyles.board}
+                    src={props.boardImageURL || props.connectionSmallIconURL}
+                />
+            </div>
+            <ol
+                aria-label="Upload steps"
+                className={stepStyles.phases}
+            >
+                {GROUPS.map((group, i) => (
+                    <li
+                        className={stepStyles[`phase-${groupState(props.stages, group, props.phase)}`]}
+                        key={labels[i]}
+                    >
+                        {labels[i]}
+                    </li>
+                ))}
+            </ol>
+            <div className={stepStyles.copy}>
+                <p className={stepStyles.text}>{view.text}</p>
+                {view.hint ? <p className={stepStyles.hint}>{view.hint}</p> : null}
+            </div>
+            <details
+                className={stepStyles.details}
+                key={failed ? 'open' : 'closed'}
+                open={failed}
+            >
+                <summary>{'Show details'}</summary>
+                <Terminal
+                    className={stepStyles.terminal}
+                    scrollableRef={props.scrollableRef}
+                    text={props.text}
+                    textClassName={stepStyles.terminalText}
+                />
+            </details>
+            <div className={stepStyles.actions}>
+                {!finished && props.abortEnabled ? (
+                    <button
+                        className={stepStyles.ghost}
+                        onClick={props.onAbort}
+                    >
+                        {'Cancel'}
+                    </button>
+                ) : null}
+                {finished ? (
+                    <button
+                        className={failed && props.onRetry ? stepStyles.ghost : stepStyles.primary}
+                        onClick={props.onCancel}
+                    >
+                        {failed ? 'Close' : `Done${countdown}`}
+                    </button>
+                ) : null}
+                {failed && props.onRetry ? (
+                    <button
+                        className={stepStyles.primary}
+                        onClick={props.onRetry}
+                    >
+                        {'Try again'}
+                    </button>
+                ) : null}
+            </div>
+        </Box>
+    );
+};
+
+StagedUpload.propTypes = {
+    abortEnabled: PropTypes.bool,
+    autoCloseCount: PropTypes.number,
+    boardImageURL: PropTypes.string,
+    connectionSmallIconURL: PropTypes.string,
+    onAbort: PropTypes.func,
+    onCancel: PropTypes.func,
+    onRetry: PropTypes.func,
+    onStopAutoClose: PropTypes.func,
     outcome: PropTypes.string,
+    percent: PropTypes.number, // eslint-disable-line react/no-unused-prop-types
     phase: PropTypes.string,
-    recovery: PropTypes.string
+    recovery: PropTypes.string, // eslint-disable-line react/no-unused-prop-types
+    scrollableRef: PropTypes.object, // eslint-disable-line react/forbid-prop-types
+    stages: PropTypes.object, // eslint-disable-line react/forbid-prop-types
+    text: PropTypes.string
 };
 
 const UploadProgressComponent = props => (
@@ -216,36 +277,11 @@ const UploadProgressComponent = props => (
         shouldCloseOnOverlayClick
         closeButtonVisible={false}
     >
-        <Box
+        {props.stages ? <StagedUpload {...props} /> : (<Box
             className={styles.body}
             onClick={props.onStopAutoClose}
         >
-            {props.stages ? (
-                <React.Fragment>
-                    <StepWire
-                        percent={props.percent}
-                        stages={props.stages}
-                    />
-                    <Banner
-                        outcome={props.outcome}
-                        phase={props.phase}
-                        recovery={props.recovery}
-                    />
-                    <details
-                        className={stepStyles.details}
-                        key={props.phase === PHASES.error || props.phase === PHASES.timeout ? 'open' : 'closed'}
-                        open={props.phase === PHASES.error || props.phase === PHASES.timeout}
-                    >
-                        <summary>{'Details'}</summary>
-                        <Terminal
-                            className={stepStyles.terminal}
-                            scrollableRef={props.scrollableRef}
-                            text={props.text}
-                            textClassName={stepStyles.terminalText}
-                        />
-                    </details>
-                </React.Fragment>
-            ) : (
+            {(
                 <React.Fragment>
                     <Terminal
                         className={styles.terminalWarper}
@@ -291,7 +327,7 @@ const UploadProgressComponent = props => (
                 </React.Fragment>
             )}
             <Box className={styles.bottomArea}>
-                {props.stages ? null : (
+                {(
                     <Box className={classNames(styles.bottomAreaItem, styles.instructions)}>
                         {props.phase === PHASES.uploading ? (
                             <FormattedMessage
@@ -375,11 +411,12 @@ const UploadProgressComponent = props => (
                     }
                 </Box>
             </Box>
-        </Box>
+        </Box>)}
     </Modal>
 );
 
 UploadProgressComponent.propTypes = {
+    boardImageURL: PropTypes.string,
     connectionSmallIconURL: PropTypes.string,
     name: PropTypes.node,
     abortEnabled: PropTypes.bool.isRequired,

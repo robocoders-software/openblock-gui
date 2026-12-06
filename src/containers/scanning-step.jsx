@@ -3,6 +3,7 @@ import React from 'react';
 import bindAll from 'lodash.bindall';
 import ScanningStepComponent from '../components/connection-modal/scanning-step.jsx';
 import VM from 'openblock-vm';
+import {getWifiSettings, setWifiSettings} from 'openblock-vm/src/io/web-uploader';
 
 // The "Bluetooth board" tile (openblock-vm browser-serial BLE_ID): it gets a step-by-step guide before Chrome's popup.
 const BLE_ID = '__webble__';
@@ -17,7 +18,8 @@ class ScanningStep extends React.Component {
             'handleRefresh',
             'handleConnecting',
             'handleGuideBack',
-            'handleGuideSearch'
+            'handleGuideSearch',
+            'handleChoose'
         ]);
         this.state = {
             scanning: true,
@@ -67,6 +69,13 @@ class ScanningStep extends React.Component {
         if (peripheralId === BLE_ID) this.setState({guide: {peripheralId, name}});
         else this.props.onConnecting(peripheralId, name);
     }
+    // "With cable" / "Without cable" in the browser. Upload (and putting the live program back) then go the same
+    // way: over USB, or over Bluetooth (also after the board restarted into an uploaded program).
+    handleChoose (e) {
+        const id = e.currentTarget.getAttribute('data-id');
+        setWifiSettings(Object.assign(getWifiSettings(), {mode: id === BLE_ID ? 'ble' : 'usb'}));
+        this.handleConnecting(id, id === BLE_ID ? 'Bluetooth board' : 'USB board');
+    }
     handleGuideBack () {
         this.setState({guide: null});
     }
@@ -93,30 +102,21 @@ class ScanningStep extends React.Component {
                 title={this.props.deviceId}
                 onConnected={this.props.onConnected}
                 guide={!!this.state.guide}
-                isRealtimeMode={this.props.isRealtimeMode}
                 onConnecting={this.handleConnecting}
                 onGuideBack={this.handleGuideBack}
                 onGuideSearch={this.handleGuideSearch}
-                onSwitchToLive={this.props.onSwitchToLive}
                 onClickListAll={this.handleClickListAll}
                 onRefresh={this.handleRefresh}
-                canInstallFirmware={this.props.canInstallFirmware}
-                onInstallFirmware={this.props.onInstallFirmware}
-                onStartWizard={this.props.onStartWizard}
+                onChoose={this.handleChoose}
             />
         );
     }
 }
 
 ScanningStep.propTypes = {
-    canInstallFirmware: PropTypes.bool,
-    onInstallFirmware: PropTypes.func,
-    onStartWizard: PropTypes.func,
     connectionSmallIconURL: PropTypes.string,
     isSerialport: PropTypes.bool.isRequired,
     isListAll: PropTypes.bool.isRequired,
-    isRealtimeMode: PropTypes.bool,
-    onSwitchToLive: PropTypes.func,
     deviceId: PropTypes.string.isRequired,
     onConnected: PropTypes.func.isRequired,
     onConnecting: PropTypes.func.isRequired,

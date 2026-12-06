@@ -4,91 +4,130 @@ import React from 'react';
 import {firmwareManifest} from 'openblock-vm/src/io/web-uploader';
 import {OPCODES, FEATURES} from 'openblock-vm/src/io/live/opcodes';
 import {rememberWifiKey} from 'openblock-vm/src/io/websocket-link';
+import updatesItself from '../../lib/live-update';
 
 import Box from '../box/box.jsx';
-import Dots from './dots.jsx';
-import bluetoothIcon from './icons/bluetooth-white.svg';
-import usbIcon from './icons/usb-white.svg';
+import LaptopIcon from './laptop-icon.jsx';
 import styles from './connection-modal.css';
 import classNames from 'classnames';
 
-const ConnectedStepView = props => (
-    <Box className={styles.body}>
-        <Box className={styles.activityArea}>
-            <Box className={styles.centeredRow}>
-                <div className={styles.peripheralActivity}>
-                    <img
-                        className={styles.peripheralActivityIcon}
-                        src={props.connectionIconURL}
-                    />
-                    {props.isSerialport ? (
-                        <img
-                            className={styles.bluetoothConnectingIcon}
-                            src={usbIcon}
-                        />) :
-                        (
-                            <img
-                                className={styles.bluetoothConnectingIcon}
-                                src={bluetoothIcon}
-                            />)}
-                </div>
-            </Box>
-        </Box>
-        <Box className={styles.bottomArea}>
-            <Box className={classNames(styles.bottomAreaItem, styles.instructions)}>
-                <FormattedMessage
-                    defaultMessage="Connected"
-                    description="Message indicating that a device was connected"
-                    id="gui.connection.connected"
-                />
-                {props.detail ? (
-                    <div style={{fontSize: '0.75rem', fontWeight: 400, marginTop: 4, opacity: 0.85}}>
-                        {props.detail}
-                    </div>
-                ) : null}
-                {props.wifi ? (
-                    <div style={{fontSize: '0.75rem', fontWeight: 400, marginTop: 8}}>
-                        <div style={{marginBottom: 4}}>{props.wifi.message}</div>
+// What the board can do right now, in the student's words, and the one thing to do about it.
+// tone: busy (something is happening), ok, act (needs the student), off (no answer).
+const timeFor = via => (via === 'bluetooth' ? 'a few minutes' : 'about a minute');
+const STATES = {
+    checking: {tone: 'busy', title: 'Checking your board', text: () => 'This takes a few seconds.'},
+    ready: {tone: 'ok', title: 'Ready to Run', text: () => 'Your blocks run on the board when you press Run.'},
+    updating: {
+        tone: 'busy',
+        title: 'Updating your board',
+        text: () => 'Installing the newer live program. Keep the cable plugged in; it takes about a minute.'
+    },
+    outdated: {
+        tone: 'act',
+        title: 'Update available',
+        text: via => `A newer live program is ready for this board. Updating takes ${timeFor(via)}, and your ` +
+            'blocks stay in the editor.',
+        action: 'install',
+        label: 'Update the board'
+    },
+    program: {
+        tone: 'act',
+        // Also a board whose last install was cut off: it answers nothing either, and the same install fixes it.
+        title: 'Your board needs its live program',
+        text: via => 'It is running an uploaded program, or an earlier install did not finish. Putting the live ' +
+            `program back takes ${timeFor(via)}, and your blocks stay in the editor.`,
+        action: 'install',
+        label: 'Get ready for Run'
+    },
+    silent: {
+        tone: 'off',
+        title: 'The board isn\'t answering',
+        text: via => (via === 'bluetooth' ?
+            'Check that the board is switched on and close to this computer, then check again.' :
+            'Check that the board is switched on and the cable is plugged in, then check again.'),
+        action: 'retry',
+        label: 'Check again'
+    }
+};
+const VIA = {usb: 'By cable', bluetooth: 'Over Bluetooth', wifi: 'Over Wi-Fi'};
+const NODE = {ok: '✓', act: '!', off: '?'};
+
+// Laptop, the link (a cable, or a dashed radio link) in the colour of the board's state, and the board.
+const BoardLink = props => (
+    <div
+        className={classNames(styles.boardLink, styles[`tone-${props.tone}`],
+            props.via === 'bluetooth' && styles.wireless)}
+    >
+        <LaptopIcon className={styles.linkLaptop} />
+        <div className={styles.linkWire}>
+            <span className={styles.linkNode}>{NODE[props.tone] || ''}</span>
+            <span className={styles.linkVia}>{VIA[props.via] || ''}</span>
+        </div>
+        <img
+            alt=""
+            className={styles.linkBoard}
+            src={props.connectionIconURL}
+        />
+    </div>
+);
+
+BoardLink.propTypes = {
+    connectionIconURL: PropTypes.string,
+    tone: PropTypes.string,
+    via: PropTypes.string
+};
+
+const ConnectedStepView = props => {
+    const state = STATES[props.status] || STATES.checking;
+    const action = state.action === 'install' && !props.canInstallFirmware ? null : state.action;
+    return (
+        <Box className={classNames(styles.body, styles.connectedBody)}>
+            <BoardLink
+                connectionIconURL={props.connectionIconURL}
+                tone={props.status ? state.tone : 'off'}
+                via={props.via}
+            />
+            <div
+                aria-live="polite"
+                className={styles.stateCopy}
+                role="status"
+            >
+                <h3 className={styles.stateTitle}>{props.status ? state.title : 'Connected'}</h3>
+                {props.status ? <p className={styles.stateText}>{state.text(props.via)}</p> : null}
+            </div>
+            {props.wifi && props.status === 'ready' ? (
+                <details className={styles.wifiMore}>
+                    <summary>{'Connect over Wi-Fi instead'}</summary>
+                    <div className={styles.wifiForm}>
+                        <div>{props.wifi.message}</div>
                         <input
+                            aria-label="Wi-Fi name"
                             disabled={props.wifi.busy}
                             placeholder="Wi-Fi name"
-                            style={{marginRight: 4, width: '7rem'}}
                             value={props.wifi.ssid}
                             onChange={props.onWifiSsid}
                         />
                         <input
+                            aria-label="Wi-Fi password"
                             disabled={props.wifi.busy}
                             placeholder="Password"
-                            style={{marginRight: 4, width: '7rem'}}
                             type="password"
                             value={props.wifi.pass}
                             onChange={props.onWifiPass}
                         />
                         <button
+                            className={styles.ghostButton}
                             disabled={props.wifi.busy || !props.wifi.ssid}
                             onClick={props.onWifiJoin}
                         >
                             {props.wifi.busy ? 'Joining...' : 'Join Wi-Fi'}
                         </button>
                     </div>
-                ) : null}
-            </Box>
-            <Dots
-                success
-                className={styles.bottomAreaItem}
-                total={3}
-            />
-            <div className={classNames(styles.bottomAreaItem, styles.cornerButtons)}>
-                {props.updateAvailable ? (
-                    <button
-                        className={styles.connectionButton}
-                        onClick={props.onInstallFirmware}
-                    >
-                        {'Update firmware'}
-                    </button>
-                ) : null}
+                </details>
+            ) : null}
+            <div className={styles.stateActions}>
                 <button
-                    className={classNames(styles.redButton, styles.connectionButton)}
+                    className={styles.quietButton}
                     onClick={props.onDisconnect}
                 >
                     <FormattedMessage
@@ -97,52 +136,62 @@ const ConnectedStepView = props => (
                         id="gui.connection.disconnect"
                     />
                 </button>
-                <button
-                    className={styles.connectionButton}
-                    onClick={props.onCancel}
-                >
-                    <FormattedMessage
-                        defaultMessage="Go to Editor"
-                        description="Button to return to the editor"
-                        id="gui.connection.go-to-editor"
-                    />
-                </button>
+                <div className={styles.stateButtons}>
+                    <button
+                        className={action ? styles.ghostButton : styles.connectionButton}
+                        onClick={props.onCancel}
+                    >
+                        <FormattedMessage
+                            defaultMessage="Go to Editor"
+                            description="Button to return to the editor"
+                            id="gui.connection.go-to-editor"
+                        />
+                    </button>
+                    {action ? (
+                        <button
+                            className={styles.connectionButton}
+                            onClick={action === 'retry' ? props.onRetry : props.onInstallFirmware}
+                        >
+                            {state.label}
+                        </button>
+                    ) : null}
+                </div>
             </div>
         </Box>
-    </Box>
-);
+    );
+};
 
 ConnectedStepView.propTypes = {
+    canInstallFirmware: PropTypes.bool,
+    connectionIconURL: PropTypes.string.isRequired,
+    onCancel: PropTypes.func,
+    onDisconnect: PropTypes.func,
+    onInstallFirmware: PropTypes.func,
+    onRetry: PropTypes.func,
     onWifiJoin: PropTypes.func,
     onWifiPass: PropTypes.func,
     onWifiSsid: PropTypes.func,
+    status: PropTypes.string,
+    via: PropTypes.string,
     wifi: PropTypes.shape({
         busy: PropTypes.bool,
         message: PropTypes.string,
         pass: PropTypes.string,
         ssid: PropTypes.string
-    }),
-    connectionIconURL: PropTypes.string.isRequired,
-    detail: PropTypes.string,
-    onInstallFirmware: PropTypes.func,
-    updateAvailable: PropTypes.bool,
-    isSerialport: PropTypes.bool,
-    onCancel: PropTypes.func,
-    onDisconnect: PropTypes.func
+    })
 };
 
 // The IP address (4 bytes after a joined flag) as text.
 const ipText = reply => (reply && reply[0] ? `${reply[1]}.${reply[2]}.${reply[3]}.${reply[4]}` : '');
 const WIFI_HINT = 'Use the Wi-Fi board tile to connect without a cable.';
 
-// Says how the board is connected and which live firmware it runs, from its own handshake, and offers an update
-// when the bundled firmware is newer.
+// Asks the board whether it can Run (the live handshake) and says so in one line: ready, being updated, or running
+// an uploaded program (then one button puts the live program back). Nothing to press when it is ready.
 class ConnectedStep extends React.Component {
     constructor (props) {
         super(props);
         this.state = {
-            detail: '',
-            updateAvailable: false,
+            status: 'checking',
             wifiCapable: false,
             ssid: '',
             pass: '',
@@ -150,40 +199,52 @@ class ConnectedStep extends React.Component {
             wifiMessage: ''
         };
         this.refresh = this.refresh.bind(this);
+        this.handleNoLive = this.handleNoLive.bind(this);
+        this.handleCheck = this.handleCheck.bind(this);
         this.handleWifiJoin = this.handleWifiJoin.bind(this);
         this.handleWifiSsid = e => this.setState({ssid: e.target.value});
         this.handleWifiPass = e => this.setState({pass: e.target.value});
     }
     componentDidMount () {
-        this._timer = window.setTimeout(() => this.refresh(), 300);
         this.props.vm.on('PERIPHERAL_REALTIME_CONNECT_SUCCESS', this.refresh);
+        this.props.vm.runtime.on('PERIPHERAL_LIVE_UNAVAILABLE', this.handleNoLive); // raised by the runtime only
+        this.handleCheck();
     }
     componentWillUnmount () {
-        window.clearTimeout(this._timer);
         this.props.vm.removeListener('PERIPHERAL_REALTIME_CONNECT_SUCCESS', this.refresh);
+        this.props.vm.runtime.removeListener('PERIPHERAL_LIVE_UNAVAILABLE', this.handleNoLive);
         this._gone = true;
+    }
+    // Resolves at once when the board already answered; otherwise asks it (a few seconds, 15 at most).
+    handleCheck () {
+        const {vm, deviceId} = this.props;
+        const info = vm.getPeripheralInfo(deviceId);
+        this.setState({status: 'checking', via: info ? info.transport : ''});
+        vm.runtime.startLive(deviceId).then(this.refresh, e => {
+            if (this._gone) return;
+            if (e.code === 'NO_LIVE') this.setState({status: 'program'});
+            else if (e.code === 'TIMEOUT') this.setState({status: 'silent'});
+            else this.setState({status: ''}); // LOST: the app has already said why
+        });
     }
     refresh () {
         const {vm, deviceId} = this.props;
         const info = vm.getPeripheralInfo(deviceId);
         if (!info || !info.firmware) return;
+        this.setState({via: info.transport});
         const option = vm.getWebUploadOption(deviceId);
-        const how = {bluetooth: 'Bluetooth', wifi: 'Wi-Fi'}[info.transport] || 'USB cable';
-        const build = info.firmware.build;
-        const base = `${how}. Live firmware build ${build}`;
         const wifiCapable = !!(info.firmware.features & FEATURES.WIFI) && info.transport !== 'wifi';
         this.setState({wifiCapable});
         if (wifiCapable) this.askWifiStatus();
-        this.setState({detail: `${base}.`, updateAvailable: false});
-        if (!option || !option.firmware) return;
-        firmwareManifest(option.firmware).then(manifest => {
-            if (this._gone || !manifest) return;
-            const newer = manifest.build > build;
-            this.setState({
-                detail: newer ? `${base}. Build ${manifest.build} is available.` : `${base}, up to date.`,
-                updateAvailable: newer
-            });
+        const manifest = option && option.firmware ? firmwareManifest(option.firmware) : Promise.resolve(null);
+        manifest.then(m => {
+            if (this._gone) return;
+            if (!m || !(m.build > info.firmware.build)) this.setState({status: 'ready'});
+            else this.setState({status: updatesItself(option, info) ? 'updating' : 'outdated'});
         });
+    }
+    handleNoLive (data) {
+        if (!this._gone && (!data || data.deviceId === this.props.deviceId)) this.setState({status: 'program'});
     }
     askWifiStatus () {
         this.props.vm.sendPeripheralCommand(this.props.deviceId, OPCODES.WIFI_STATUS, [], {timeout: 3000}).then(r => {
@@ -219,8 +280,9 @@ class ConnectedStep extends React.Component {
         return (
             <ConnectedStepView
                 {...this.props}
-                detail={this.state.detail}
-                updateAvailable={this.state.updateAvailable && !!this.props.canInstallFirmware}
+                status={this.state.status}
+                via={this.state.via}
+                onRetry={this.handleCheck}
                 wifi={this.state.wifiCapable ? {
                     busy: this.state.busy,
                     message: this.state.wifiMessage,
@@ -243,7 +305,8 @@ ConnectedStep.propTypes = {
         sendPeripheralCommand: PropTypes.func,
         getWebUploadOption: PropTypes.func,
         on: PropTypes.func,
-        removeListener: PropTypes.func
+        removeListener: PropTypes.func,
+        runtime: PropTypes.shape({on: PropTypes.func, removeListener: PropTypes.func, startLive: PropTypes.func})
     })
 };
 

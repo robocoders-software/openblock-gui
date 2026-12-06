@@ -1,5 +1,5 @@
 // The sketch behind the prebuilt test firmware in static/firmwares/ (rebuild with scripts/build-esp-firmwares.js).
-module.exports = `// OpenBlock test firmware: blinks the on-board LED and prints a heartbeat.
+module.exports = `// RoboCoders test firmware: blinks the on-board LED and prints a heartbeat.
 #include <Arduino.h>
 void setup() {
   Serial.begin(115200);
@@ -10,6 +10,6 @@ void loop() {
   delay(500);
   digitalWrite(2, LOW);
   delay(500);
-  Serial.println("OpenBlock test firmware running");
+  Serial.println("RoboCoders test firmware running");
 }
 `;

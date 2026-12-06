@@ -7,15 +7,15 @@ import {compose} from 'redux';
 import {injectIntl} from 'react-intl';
 
 import VM from 'openblock-vm';
-import {TEST_SKETCH, PREBUILT_BLINK, firmwareStatus, adminMode} from 'openblock-vm/src/io/web-uploader';
+import {firmwareStatus, firmwareManifest} from 'openblock-vm/src/io/web-uploader';
 import webUploadBlocker from '../lib/web-upload-support';
+import updatesItself from '../lib/live-update';
 
 import {setStageSize} from '../reducers/stage-size';
 import {STAGE_SIZE_MODES, STAGE_DISPLAY_SIZES} from '../lib/layout-constants';
 import {openUploadProgress} from '../reducers/modals';
 import {showAlertWithTimeout} from '../reducers/alerts';
 
-import BoardTools from './board-tools.jsx';
 import HardwareHeaderComponent from '../components/hardware-header/hardware-header.jsx';
 
 class HardwareHeader extends React.Component {
@@ -25,24 +25,60 @@ class HardwareHeader extends React.Component {
             'handleUpload',
             'handleRun',
             'handleStop',
-            'handleTest',
+            'handleUploadDone',
             'handleUpdateFirmware',
-            'renderHeader'
+            'handleLiveReady'
         ]);
-        this.state = {firmwareOutdated: false};
+        this.state = {firmwareOutdated: false, runBusy: false};
     }
 
     componentDidMount () {
         this.checkFirmware();
+        this.props.vm.on('PERIPHERAL_UPLOAD_SUCCESS', this.handleUploadDone);
+        this.props.vm.on('PERIPHERAL_UPLOAD_ERROR', this.handleUploadDone);
+        this.props.vm.on('PERIPHERAL_REALTIME_CONNECT_SUCCESS', this.handleLiveReady);
     }
 
     componentDidUpdate (prevProps) {
         if (prevProps.deviceId !== this.props.deviceId) this.checkFirmware();
     }
 
+    componentWillUnmount () {
+        this.props.vm.removeListener('PERIPHERAL_UPLOAD_SUCCESS', this.handleUploadDone);
+        this.props.vm.removeListener('PERIPHERAL_UPLOAD_ERROR', this.handleUploadDone);
+        this.props.vm.removeListener('PERIPHERAL_REALTIME_CONNECT_SUCCESS', this.handleLiveReady);
+    }
+
+    // After Run put the live program back on the board, run the blocks (the board restarts first).
+    handleUploadDone (aborted) {
+        this.checkFirmware();
+        const runNext = this._runAfterInstall && aborted === false;
+        this._runAfterInstall = false;
+        if (runNext) window.setTimeout(this.handleRun, 2000);
+    }
+
+
     checkFirmware () {
         const option = this.props.vm.getWebUploadOption(this.props.deviceId);
         firmwareStatus(option).then(status => this.setState({firmwareOutdated: status === 'outdated'}));
+    }
+
+    // The board answered: compare its live firmware build with the one this app ships. An ESP32 on the cable gets
+    // the new one right away (no popup needed, about a minute): older builds lack Bluetooth pairing and still
+    // advertise the old name. Other boards show the "Update firmware" chip. Tried once per board and session.
+    handleLiveReady () {
+        const {vm, deviceId} = this.props;
+        const info = vm.getPeripheralInfo(deviceId);
+        const option = vm.getWebUploadOption(deviceId);
+        if (!info || !info.firmware || !option || !option.firmware) return;
+        firmwareManifest(option.firmware).then(manifest => {
+            if (!manifest || !(manifest.build > info.firmware.build) || deviceId !== this.props.deviceId) return;
+            this.setState({firmwareOutdated: true});
+            const key = `${deviceId}:${info.firmware.build}`;
+            if (!updatesItself(option, info) || (this._autoUpdated || {})[key]) return;
+            this._autoUpdated = Object.assign({}, this._autoUpdated, {[key]: true});
+            this.handleUpdateFirmware();
+        });
     }
 
     handleUpdateFirmware () {
@@ -66,50 +102,51 @@ class HardwareHeader extends React.Component {
         }
     }
 
-    // Live mode: run the blocks on the connected board ("when Arduino begin" and green flag scripts).
+    // Run the blocks live on the connected board ("when Arduino begin" and green flag scripts). A board that runs an
+    // uploaded program gets the live program put back first (after asking: it replaces that program), then runs.
     handleRun () {
-        if (this.props.vm.getPeripheralIsConnected(this.props.deviceId)) this.props.vm.greenFlag();
-        else this.props.onNoPeripheralIsConnected();
+        const {vm, deviceId} = this.props;
+        if (!vm.getPeripheralIsConnected(deviceId)) {
+            this.props.onNoPeripheralIsConnected();
+            return;
+        }
+        this.setState({runBusy: true});
+        vm.runtime.startLive(deviceId)
+            .then(() => {
+                this.setState({runBusy: false});
+                vm.greenFlag();
+            }, e => {
+                this.setState({runBusy: false});
+                // 'LOST': the app already showed why (not paired, connection gone). 'TIMEOUT': say so.
+                if (e.code === 'TIMEOUT') window.alert(e.message); // eslint-disable-line no-alert
+                if (e.code !== 'NO_LIVE') return;
+                // Over USB the board runs an uploaded program: put the live program back, then run.
+                // eslint-disable-next-line no-alert
+                if (!window.confirm('To use Run, your board needs its live program back. This replaces the ' +
+                    'program you uploaded and takes about a minute (a few minutes without the cable). ' +
+                    'Continue?')) return;
+                this._runAfterInstall = true;
+                this.handleUpdateFirmware();
+            });
     }
     handleStop () {
         this.props.vm.stopAll();
     }
 
-    // Flash a built-in blink (no compile service) to check the cable and board.
-    handleTest () {
-        this.props.vm.uploadToPeripheral(this.props.deviceId, TEST_SKETCH);
-        this.props.onOpenUploadProgress();
-    }
-
-    renderHeader (tools) {
-        const {option, isEsp, hasWifiUpload} = tools;
-        const canWeb = !!option && typeof navigator !== 'undefined' && !!navigator.serial;
+    render () {
+        const option = this.props.vm.getWebUploadOption(this.props.deviceId);
         return (
             <HardwareHeaderComponent
-                onOpenFlasher={isEsp ? tools.onOpenFlasher : null}
                 firmwareOutdated={this.state.firmwareOutdated}
                 onUpdateFirmware={this.handleUpdateFirmware}
-                onOpenCompile={option && adminMode() ? tools.onOpenCompile : null}
                 webUploadBlocker={option ? webUploadBlocker() : ''}
-                onTest={canWeb && PREBUILT_BLINK[option.fqbn] ? this.handleTest : null}
-                onOpenWifi={hasWifiUpload ? tools.onOpenWifi : null}
                 onUpload={this.handleUpload}
-                onRun={this.props.isRealtimeMode ? this.handleRun : null}
+                onRun={this.handleRun}
                 onStop={this.handleStop}
+                runBusy={this.state.runBusy}
                 webUploadReady={!this.props.peripheralName && this.props.vm.canWebUpload(this.props.deviceId)}
                 {...this.props}
             />
-        );
-    }
-
-    render () {
-        return (
-            <BoardTools
-                deviceId={this.props.deviceId}
-                vm={this.props.vm}
-            >
-                {this.renderHeader}
-            </BoardTools>
         );
     }
 }
@@ -117,7 +154,6 @@ class HardwareHeader extends React.Component {
 HardwareHeader.propTypes = {
     codeEditorValue: PropTypes.string,
     deviceId: PropTypes.string,
-    isRealtimeMode: PropTypes.bool,
     onNoPeripheralIsConnected: PropTypes.func.isRequired,
     onWebSerialUnsupported: PropTypes.func.isRequired,
     onOpenUploadProgress: PropTypes.func,
@@ -130,7 +166,6 @@ HardwareHeader.propTypes = {
 const mapStateToProps = state => ({
     codeEditorValue: state.scratchGui.code.codeEditorValue,
     deviceId: state.scratchGui.device.deviceId,
-    isRealtimeMode: state.scratchGui.programMode.isRealtimeMode,
     peripheralName: state.scratchGui.connectionModal.peripheralName
 });
 

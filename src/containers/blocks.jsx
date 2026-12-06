@@ -255,10 +255,16 @@ class Blocks extends React.Component {
 
         // If program mode changed, call functio to update the toolbox
         if (this.props.isRealtimeMode !== this._programMode) {
-            // Clear possible errors witch print in to code editor.
-            this.props.onSetCodeEditorValue('');
-            this.onProgramModeUpdate();
-            this.onCodeNeedUpdate(); // the code view shows in both modes when a board is selected
+            if (this.props.deviceId) {
+                // With a board, Run and Upload only change what runs on it: the palette and code view stay put;
+                // blocks the board cannot run live are greyed (or no longer greyed).
+                this._programMode = this.props.isRealtimeMode;
+                this.markWorkspaceUnsupportedSoon();
+            } else {
+                // Clear possible errors witch print in to code editor.
+                this.props.onSetCodeEditorValue('');
+                this.onProgramModeUpdate();
+            }
         }
 
         // Only rerender the toolbox when the blocks are visible and the xml is
@@ -334,11 +340,6 @@ class Blocks extends React.Component {
             });
     }
     onProgramModeUpdate () {
-        if (this.props.isRealtimeMode) {
-            this.ScratchBlocks.ProgramMode.setProgramMode(this.ScratchBlocks.ProgramMode.REALTIME);
-        } else {
-            this.ScratchBlocks.ProgramMode.setProgramMode(this.ScratchBlocks.ProgramMode.UPLOAD);
-        }
         this._programMode = this.props.isRealtimeMode;
         const toolboxXML = this.getToolboxXML();
         if (toolboxXML) {
@@ -569,12 +570,6 @@ class Blocks extends React.Component {
         const features = info && info.firmware ? info.firmware.features : null;
         return features !== null && !(features & need) ? 'firmware' : null;
     }
-    // Blocks the live mode cannot run are shown disabled in the palette (they cannot be dragged out).
-    markToolboxUnsupported (xml) {
-        if (!xml || !this.props.isRealtimeMode) return xml;
-        return xml.replace(/<block type="([^"]+)"/g, (match, type) => (
-            this.liveUnsupported(type) ? `${match} disabled="true"` : match));
-    }
     // Blocks already in the workspace that live mode cannot run are greyed out, with a tooltip that says why.
     markWorkspaceUnsupported () {
         if (!this.workspace) return;
@@ -586,8 +581,9 @@ class Blocks extends React.Component {
             if (reason && !marked) {
                 root.classList.add('liveUnsupported');
                 block.liveOriginalTooltip = block.tooltip;
-                block.setTooltip(reason === 'upload' ? 'This block only works in Upload mode.' :
-                    'This board\'s live firmware cannot run this block. Use Upload mode or update the firmware.');
+                block.setTooltip(reason === 'upload' ?
+                    'Run cannot do this block. Use Upload to put the program on the board.' :
+                    'This board\'s live firmware cannot run this block. Use Upload, or update the firmware.');
             } else if (!reason && marked) {
                 root.classList.remove('liveUnsupported');
                 block.setTooltip(block.liveOriginalTooltip || '');
@@ -620,7 +616,10 @@ class Blocks extends React.Component {
 
             const device = this.props.deviceData.find(item => item.deviceId === this.props.deviceId);
 
-            return this.markToolboxUnsupported(makeToolboxXML(false, device, target.isStage, target.id,
+            // Variable show/hide blocks (stage monitors) only exist without a board.
+            this.ScratchBlocks.ProgramMode.setProgramMode(device ? this.ScratchBlocks.ProgramMode.UPLOAD :
+                this.ScratchBlocks.ProgramMode.REALTIME);
+            return (makeToolboxXML(false, device, target.isStage, target.id,
                 dynamicBlocksXML,
                 this.props.isRealtimeMode,
                 targetCostumes[targetCostumes.length - 1].name,

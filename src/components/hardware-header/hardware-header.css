@@ -108,6 +108,26 @@
     background: #36ab40;
 }
 
+.primary-button:disabled {
+    opacity: 0.7;
+    cursor: progress;
+}
+
+/* Upload: the second main action, blue so it is never mistaken for Run. */
+.upload-action {
+    margin-left: 0.35rem;
+    background: #4C97FF;
+}
+
+.upload-action:hover {
+    background: #3d85e6;
+}
+
+/* Icons drawn in colour (green flag) or white (upload) shown white on a filled button. */
+.icon-on-fill {
+    filter: brightness(0) invert(1);
+}
+
 /* Everything else is quiet: outlined, no fill, until hovered. */
 .quiet-button {
     display: flex;

@@ -243,6 +243,7 @@ class UploadProgress extends React.Component {
         return (
             <UploadProgressComponent
                 connectionSmallIconURL={this.state.extension && this.state.extension.connectionSmallIconURL}
+                boardImageURL={this.state.extension && this.state.extension.connectionIconURL}
                 name={this.state.extension && this.state.extension.name}
                 abortEnabled={this.state.abortEnabled}
                 autoCloseCount={this.state.autoCloseCount}

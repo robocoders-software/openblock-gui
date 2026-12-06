@@ -5,11 +5,8 @@ import ConnectionModalComponent, {PHASES} from '../components/connection-modal/c
 import VM from 'openblock-vm';
 import analytics from '../lib/analytics';
 import {connect} from 'react-redux';
-import {closeConnectionModal, openUploadProgress, openSetupWizard} from '../reducers/modals';
-import {startSetupWizard} from '../reducers/setup-wizard';
+import {closeConnectionModal, openUploadProgress} from '../reducers/modals';
 import {setConnectionModalPeripheralName, setListAll} from '../reducers/connection-modal';
-import {setStageSize} from '../reducers/stage-size';
-import {STAGE_SIZE_MODES} from '../lib/layout-constants';
 
 class ConnectionModal extends React.Component {
     constructor (props) {
@@ -22,9 +19,7 @@ class ConnectionModal extends React.Component {
             'handleDisconnect',
             'handleError',
             'handleHelp',
-            'handleInstallFirmware',
-            'handleStartWizard',
-            'handleSwitchToLive'
+            'handleInstallFirmware'
         ]);
         this.state = {
             device: this.props.deviceData.find(device => device.deviceId === props.deviceId),
@@ -71,21 +66,12 @@ class ConnectionModal extends React.Component {
         }
     }
     // Install or update the live-mode firmware (the port must be free, so a live connection is closed first).
+    // Keeps the connection: the uploader lends the port (or the Bluetooth device) to the install and reconnects after.
     handleInstallFirmware () {
         const {vm, deviceId} = this.props;
-        try {
-            if (vm.getPeripheralIsConnected(deviceId)) vm.disconnectPeripheral(deviceId);
-        } finally {
-            this.props.onCancel();
-            vm.uploadFirmwareToPeripheral(deviceId);
-            this.props.onOpenUploadProgress();
-        }
-    }
-    // The first-run flow: plug in, install, (unplug), connect.
-    handleStartWizard () {
-        const option = this.props.vm.getWebUploadOption(this.props.deviceId);
         this.props.onCancel();
-        this.props.onStartWizard(!!(option && (option.liveBle || option.liveWifi)));
+        vm.uploadFirmwareToPeripheral(deviceId);
+        this.props.onOpenUploadProgress();
     }
     handleCancel () {
         try {
@@ -136,11 +122,6 @@ class ConnectionModal extends React.Component {
             label: this.props.deviceId
         });
     }
-    // Same as the Program Mode switch: Live mode cannot show a hidden stage, so it comes back large.
-    handleSwitchToLive () {
-        if (this.props.stageSizeMode === STAGE_SIZE_MODES.hide) this.props.onSetStageLarge();
-        this.props.vm.runtime.setRealtimeMode(true);
-    }
     canInstallFirmware () {
         const option = this.props.vm.getWebUploadOption(this.props.deviceId);
         return !!(option && option.firmware && this.props.vm.canWebUpload(this.props.deviceId));
@@ -154,8 +135,6 @@ class ConnectionModal extends React.Component {
                 errorMessage={this.state.errorMessage}
                 isSerialport={this.state.device && this.state.device.serialportRequired}
                 isListAll={this.props.isListAll}
-                isRealtimeMode={this.props.isRealtimeMode}
-                onSwitchToLive={this.handleSwitchToLive}
                 connectionTipIconURL={this.state.device && this.state.device.connectionTipIconURL}
                 deviceId={this.props.deviceId}
                 name={this.state.device && this.state.device.name}
@@ -171,7 +150,6 @@ class ConnectionModal extends React.Component {
                 onHelp={this.handleHelp}
                 canInstallFirmware={this.canInstallFirmware()}
                 onInstallFirmware={this.handleInstallFirmware}
-                onStartWizard={this.handleStartWizard}
                 onScanning={this.handleScanning}
             />
         );
@@ -184,12 +162,9 @@ ConnectionModal.propTypes = {
     deviceData: PropTypes.instanceOf(Array).isRequired,
     isRealtimeMode: PropTypes.bool,
     isListAll: PropTypes.bool,
-    stageSizeMode: PropTypes.oneOf(Object.keys(STAGE_SIZE_MODES)),
-    onSetStageLarge: PropTypes.func.isRequired,
     onCancel: PropTypes.func.isRequired,
     onConnected: PropTypes.func.isRequired,
     onOpenUploadProgress: PropTypes.func.isRequired,
-    onStartWizard: PropTypes.func.isRequired,
     onClickListAll: PropTypes.func.isRequired,
     vm: PropTypes.instanceOf(VM).isRequired
 };
@@ -199,8 +174,7 @@ const mapStateToProps = state => ({
     deviceData: state.scratchGui.deviceData.deviceData,
     deviceId: state.scratchGui.device.deviceId,
     isRealtimeMode: state.scratchGui.programMode.isRealtimeMode,
-    isListAll: state.scratchGui.connectionModal.isListAll,
-    stageSizeMode: state.scratchGui.stageSize.stageSize
+    isListAll: state.scratchGui.connectionModal.isListAll
 });
 
 const mapDispatchToProps = dispatch => ({
@@ -208,11 +182,6 @@ const mapDispatchToProps = dispatch => ({
         dispatch(closeConnectionModal());
     },
     onOpenUploadProgress: () => dispatch(openUploadProgress()),
-    onSetStageLarge: () => dispatch(setStageSize(STAGE_SIZE_MODES.large)),
-    onStartWizard: hasPowerStep => {
-        dispatch(startSetupWizard(hasPowerStep));
-        dispatch(openSetupWizard());
-    },
     onConnected: peripheralName => {
         dispatch(setConnectionModalPeripheralName(peripheralName));
     },

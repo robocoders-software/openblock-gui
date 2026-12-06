@@ -5,7 +5,6 @@ import classNames from 'classnames';
 
 import Box from '../box/box.jsx';
 import PeripheralTile from './peripheral-tile.jsx';
-import Dots from './dots.jsx';
 
 import radarIcon from './icons/searching.png';
 import refreshIcon from './icons/refresh.svg';
@@ -20,48 +19,23 @@ const BluetoothGuide = props => (
         <div className={styles.guide}>
             <h3 className={styles.guideTitle}>{'Connect without a cable'}</h3>
             <ol className={styles.guideSteps}>
-                <li className={classNames(styles.guideStep, {[styles.guideStepDone]: props.isRealtimeMode})}>
-                    <div className={styles.guideStepText}>
-                        <strong>{props.isRealtimeMode ? 'Live mode is on.' : 'Turn on Live mode.'}</strong>
-                        {' Your blocks run on the board as soon as you click them.'}
-                    </div>
-                    {props.isRealtimeMode ? null : (
-                        <button
-                            className={styles.guideAction}
-                            onClick={props.onSwitchToLive}
-                            type="button"
-                        >{'Switch to Live'}</button>
-                    )}
-                </li>
                 <li className={styles.guideStep}>
                     <div className={styles.guideStepText}>
-                        <strong>{'The board has the live firmware.'}</strong>
-                        {' It is installed once, over USB. Done already? Go on.'}
-                    </div>
-                    {props.canInstallFirmware ? (
-                        <button
-                            className={styles.guideAction}
-                            onClick={props.onInstallFirmware}
-                            type="button"
-                        >{'Install it'}</button>
-                    ) : null}
-                </li>
-                <li className={styles.guideStep}>
-                    <div className={styles.guideStepText}>
-                        <strong>{'Unplug the USB cable and power the board another way.'}</strong>
-                        {' A phone charger, a power bank or a battery. Keep it within a few metres.'}
+                        <strong>{'Power the board with a charger or a battery'}</strong>
+                        {' and keep it close.'}
                     </div>
                 </li>
                 <li className={styles.guideStep}>
                     <div className={styles.guideStepText}>
-                        <strong>{'Click "Find my board", pick "OpenBlock Live" and click Pair.'}</strong>
-                        {' Chrome shows the list at the top of the window.'}
+                        <strong>
+                            {'Click "Find my board", pick the name that starts with "RoboCoders" and click Pair.'}
+                        </strong>
                     </div>
                 </li>
             </ol>
             <p className={styles.guideHelp}>
-                {'Not in the list? Press the board\'s EN (reset) button, wait 3 seconds and try again.'}
-                {isMac ? ' On a Mac, also allow Chrome in System Settings, Privacy & Security, Bluetooth.' : ''}
+                {'Not in the list? Press the board\'s EN button and try again. A new board needs the cable once.'}
+                {isMac ? ' On a Mac, allow Chrome under System Settings, Privacy & Security, Bluetooth.' : ''}
             </p>
         </div>
         <Box className={classNames(styles.bottomArea, styles.guideButtons)}>
@@ -72,9 +46,7 @@ const BluetoothGuide = props => (
             >{'Back'}</button>
             <button
                 className={styles.connectionButton}
-                disabled={!props.isRealtimeMode}
                 onClick={props.onGuideSearch}
-                title={props.isRealtimeMode ? '' : 'Switch to Live first'}
                 type="button"
             >{'Find my board'}</button>
         </Box>
@@ -82,15 +54,74 @@ const BluetoothGuide = props => (
 );
 
 BluetoothGuide.propTypes = {
-    canInstallFirmware: PropTypes.bool,
-    isRealtimeMode: PropTypes.bool,
     onGuideBack: PropTypes.func,
-    onGuideSearch: PropTypes.func,
-    onInstallFirmware: PropTypes.func,
-    onSwitchToLive: PropTypes.func
+    onGuideSearch: PropTypes.func
 };
 
-const ScanningStep = props => (props.guide ? <BluetoothGuide {...props} /> : (
+// Browser link ids (openblock-vm browser-serial): the USB picker, Bluetooth, and boards this site may already use.
+const PICKER_ID = '__webserial__';
+const BLE_ID = '__webble__';
+const GRANTED_PREFIX = 'granted:';
+const isGranted = p => String(p.peripheralId).indexOf(GRANTED_PREFIX) === 0;
+
+// "With cable": the board Chrome already remembers (no popup), or the port picker when there is none or several.
+const cableId = list => {
+    const granted = list.filter(isGranted);
+    if (granted.length === 1) return granted[0].peripheralId;
+    const anyUsb = list.find(p => p.peripheralId === '__webserial_other__'); // "Show all connectable devices"
+    return anyUsb ? anyUsb.peripheralId : PICKER_ID;
+};
+
+// In the browser: one question, with or without a cable. Each button carries the link id.
+const CableChoice = props => (
+    <Box className={styles.body}>
+        <div className={styles.choices}>
+            <button
+                className={styles.choice}
+                data-id={cableId(props.peripheralList)}
+                onClick={props.onChoose}
+                type="button"
+            >
+                <img
+                    alt=""
+                    className={styles.choiceImage}
+                    src={props.connectionSmallIconURL}
+                />
+                <strong className={styles.choiceTitle}>{'With cable'}</strong>
+                <span className={styles.choiceText}>{'Plug the board into this computer'}</span>
+            </button>
+            {props.peripheralList.some(p => p.peripheralId === BLE_ID) ? (
+                <button
+                    className={styles.choice}
+                    data-id={BLE_ID}
+                    onClick={props.onChoose}
+                    type="button"
+                >
+                    <img
+                        alt=""
+                        className={styles.choiceImage}
+                        src={props.connectionSmallIconURL}
+                    />
+                    <strong className={styles.choiceTitle}>{'Without cable'}</strong>
+                    <span className={styles.choiceText}>{'Bluetooth, board on a charger or battery'}</span>
+                </button>
+            ) : null}
+        </div>
+    </Box>
+);
+
+CableChoice.propTypes = {
+    connectionSmallIconURL: PropTypes.string,
+    onChoose: PropTypes.func,
+    peripheralList: PropTypes.arrayOf(PropTypes.shape({peripheralId: PropTypes.string}))
+};
+
+// Once Chrome remembers a board, the list holds that board instead of the picker: still the browser's list.
+const isBrowserList = list => list.some(p => p.peripheralId === PICKER_ID || p.peripheralId === BLE_ID ||
+    p.peripheralId === '__webserial_other__' || isGranted(p));
+
+// The Link app (desktop): its list of ports.
+const ScanningList = props => (
     <Box className={styles.body}>
         {props.isSerialport ? (
             <Box className={classNames(styles.bodyHeadArea)}>
@@ -155,45 +186,12 @@ const ScanningStep = props => (props.guide ? <BluetoothGuide {...props} /> : (
         </Box>
         <Box className={styles.bottomArea}>
             <Box className={classNames(styles.bottomAreaItem, styles.instructions)}>
-                {props.peripheralList.some(p => p.peripheralId === '__webble__') ? (
-                    'Cable plugged in? Choose "USB board". No cable? Choose "Bluetooth board".'
-                ) : (typeof navigator !== 'undefined' && navigator.serial) ? (
-                    <FormattedMessage
-                        defaultMessage="Choose your board. Your browser asks which USB port to use. Nothing to install."
-                        description="Prompt for choosing a board when the browser connects directly"
-                        id="gui.connection.scanning.instructionsBrowser"
-                    />
-                ) : (
-                    <FormattedMessage
-                        defaultMessage="Select your device in the list above."
-                        description="Prompt for choosing a device to connect to"
-                        id="gui.connection.scanning.instructions"
-                    />
-                )}
+                <FormattedMessage
+                    defaultMessage="Select your device in the list above."
+                    description="Prompt for choosing a device to connect to"
+                    id="gui.connection.scanning.instructions"
+                />
             </Box>
-            <Dots
-                className={styles.bottomAreaItem}
-                counter={0}
-                total={3}
-            />
-            {props.canInstallFirmware ? (
-                <button
-                    className={classNames(styles.bottomAreaItem, styles.connectionButton)}
-                    onClick={props.onStartWizard}
-                    title="Plug in, install the live program, unplug, connect: step by step."
-                >
-                    {'Set up a new board'}
-                </button>
-            ) : null}
-            {props.canInstallFirmware ? (
-                <button
-                    className={classNames(styles.bottomAreaItem, styles.connectionButton)}
-                    onClick={props.onInstallFirmware}
-                    title="First time with this board? Install the live-mode program once over USB."
-                >
-                    {'Install live firmware'}
-                </button>
-            ) : null}
             <button
                 className={classNames(styles.bottomAreaItem, styles.connectionButton)}
                 onClick={props.onRefresh}
@@ -210,13 +208,17 @@ const ScanningStep = props => (props.guide ? <BluetoothGuide {...props} /> : (
             </button>
         </Box>
     </Box>
-));
+);
+
+const ScanningStep = props => {
+    if (props.guide) return <BluetoothGuide {...props} />;
+    if (isBrowserList(props.peripheralList)) return <CableChoice {...props} />;
+    return <ScanningList {...props} />;
+};
 
 ScanningStep.propTypes = {
-    canInstallFirmware: PropTypes.bool,
     guide: PropTypes.bool,
-    onInstallFirmware: PropTypes.func,
-    onStartWizard: PropTypes.func,
+    onChoose: PropTypes.func,
     connectionSmallIconURL: PropTypes.string,
     isListAll: PropTypes.bool.isRequired,
     isSerialport: PropTypes.bool,
@@ -230,6 +232,8 @@ ScanningStep.propTypes = {
     })),
     scanning: PropTypes.bool.isRequired
 };
+
+ScanningList.propTypes = ScanningStep.propTypes;
 
 ScanningStep.defaultProps = {
     peripheralList: [],

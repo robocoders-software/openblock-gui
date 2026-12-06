@@ -18,7 +18,6 @@ import {ComingSoonTooltip} from '../coming-soon/coming-soon.jsx';
 import Divider from '../divider/divider.jsx';
 import LanguageSelector from '../../containers/language-selector.jsx';
 import SaveStatus from './save-status.jsx'; // eslint-disable-line no-unused-vars
-import BoardMenu from '../../containers/board-menu.jsx';
 import ProjectWatcher from '../../containers/project-watcher.jsx'; // eslint-disable-line no-unused-vars
 import MenuBarMenu from './menu-bar-menu.jsx';
 import {MenuItem, MenuSection} from '../menu/menu.jsx';
@@ -75,7 +74,7 @@ import {
 } from '../../reducers/menus';
 import {setStageSize} from '../../reducers/stage-size';
 import {setUploadMode, setRealtimeMode} from '../../reducers/program-mode';
-import {activateTab, ML_TAB_INDEX} from '../../reducers/editor-tab';
+import {activateTab, BLOCKS_TAB_INDEX, ML_TAB_INDEX} from '../../reducers/editor-tab';
 import {setRealtimeConnection, clearConnectionModalPeripheralName} from '../../reducers/connection-modal';
 import {setUpdate} from '../../reducers/update';
 import {setProjectUnchanged} from '../../reducers/project-changed';
@@ -105,7 +104,6 @@ import openblockLogoSmall from './openblock-logo-small.svg';
 import ScratchBlocks from 'openblock-blocks';
 import sharedMessages from '../../lib/shared-messages';
 
-import Switch from 'react-switch';
 
 import deviceIcon from './icon--device.svg';
 import unconnectedIcon from './icon--unconnected.svg';
@@ -113,7 +111,6 @@ import connectedIcon from './icon--connected.svg';
 import screenshotIcon from './icon--screenshot.svg';
 import settingIcon from './icon--setting.svg';
 
-import uploadFirmwareIcon from './icon--upload-firmware.svg';
 import saveSvgAsPng from 'openblock-save-svg-as-png';
 import {showAlertWithTimeout} from '../../reducers/alerts';
 
@@ -216,6 +213,8 @@ class MenuBar extends React.Component {
             'handleClickNew',
             'handleOpenMLEnv',
             'handleOpenRoboticsEnv',
+            'handleOpenBlocksEnv',
+            'openBoardList',
             'handleUndo',
             'handleRedo',
             'handleClickRemix',
@@ -232,10 +231,8 @@ class MenuBar extends React.Component {
             'getSaveAsHandler',
             'restoreOptionMessage',
             'handleConnectionMouseUp',
-            'handleUploadFirmware',
             'handleWindowsResize',
             'handleSelectDeviceMouseUp',
-            'handleProgramModeSwitchOnChange',
             'handleProgramModeUpdate',
             'handleScreenshot',
             'handleCheckUpdate',
@@ -258,6 +255,7 @@ class MenuBar extends React.Component {
         window.addEventListener('resize', this.handleWindowsResize);
         window.addEventListener('robocoders:open-robotics', this.handleOpenRoboticsEnv);
         window.addEventListener('robocoders:open-ml', this.handleOpenMLEnv);
+        window.addEventListener('robocoders:open-blocks', this.handleOpenBlocksEnv);
     }
     componentDidUpdate (prevProps) {
         if (prevProps.isToolboxUpdating !== this.props.isToolboxUpdating && !this.state.isOverflow) {
@@ -289,6 +287,7 @@ class MenuBar extends React.Component {
         window.removeEventListener('resize', this.handleWindowsResize);
         window.removeEventListener('robocoders:open-robotics', this.handleOpenRoboticsEnv);
         window.removeEventListener('robocoders:open-ml', this.handleOpenMLEnv);
+        window.removeEventListener('robocoders:open-blocks', this.handleOpenBlocksEnv);
     }
     handleWindowsResize () {
         this.setState({isOverflow: false});
@@ -401,39 +400,34 @@ class MenuBar extends React.Component {
             if (!proceed) return;
         }
 
+        // Straight to the code and the board list: no extra dialogs for students to read.
+        this.props.onActivateBlocksTab();
         if (!this.props.deviceId) {
-            const idx = await showAppDialog({
-                type: 'info',
-                title: 'No Device Selected',
-                message: 'Please select a device first.',
-                detail: 'The Robotics Environment works best when a device is selected.\n' +
-                        'Click "Select Device" to open the device library, or "Cancel" to go back.',
-                buttons: ['Select Device', 'Cancel'],
-                defaultId: 0
-            });
-            if (idx === 0) {
-                this.setState({pendingRoboticsEnv: true});
-                this.props.onOpenDeviceLibrary();
-            }
+            this.setState({pendingRoboticsEnv: true});
+            // Desktop's onNewRoboticsProject has already cleared the project.
+            if (this.props.onNewRoboticsProject) this.props.onOpenDeviceLibrary();
+            else this.openBoardList();
             return;
         }
-
-        const idx = await showAppDialog({
-            type: 'info',
-            title: 'Open Robotics Environment',
-            message: 'Opening Robotics Environment will switch to Robotics Mode.',
-            detail: 'Make sure your device is connected for full functionality.\n' +
-                    'Click "Open" to proceed, or "Cancel" to go back.',
-            buttons: ['Open', 'Cancel'],
-            defaultId: 0
-        });
-
-        if (idx !== 0) return;
-
         if (this.props.isRealtimeMode) {
             this.props.vm.runtime.setRealtimeMode(false);
             this.props.onSetUploadMode();
         }
+    }
+    // Home screen "Blocks" card: back to the code, even if the AI & ML page was open.
+    handleOpenBlocksEnv () {
+        this.props.onActivateBlocksTab();
+    }
+    /* Blocks only work for the board they were made for, so another board needs a fresh project. On the web,
+       offer to save the old one first (desktop keeps its own new-project flow and just asks to clear). */
+    async openBoardList () {
+        const canvas = document.querySelector('.blocklyWorkspace .blocklyBlockCanvas');
+        if (canvas && canvas.childNodes.length > 0) {
+            if (isScratchDesktop()) return this.props.onWorkspaceIsNotEmpty();
+            if (!(await this.confirmSaveBeforeNewWeb())) return;
+            this.startFreshProjectWeb();
+        }
+        this.props.onOpenDeviceLibrary();
     }
     handleClickRemix () {
         this.props.onClickRemix();
@@ -574,41 +568,13 @@ class MenuBar extends React.Component {
         }
     }
     handleSelectDeviceMouseUp () {
-        const blocklyBlockCanvas = document.querySelector('.blocklyWorkspace .blocklyBlockCanvas');
-        if (!blocklyBlockCanvas || blocklyBlockCanvas.childNodes.length === 0) {
-            this.props.onOpenDeviceLibrary();
-        } else {
-            this.props.onWorkspaceIsNotEmpty();
-        }
-    }
-    handleProgramModeSwitchOnChange () {
-        if (this.props.isRealtimeMode) {
-            this.props.vm.runtime.setRealtimeMode(false);
-        } else {
-            /**
-             * The realtime stage framwork didn't support STAGE_SIZE_MODES.hide,
-             * so if the mode is hide switch to large mode.
-             *  */
-            if (this.props.stageSizeMode === STAGE_SIZE_MODES.hide) {
-                this.props.onSetStageLarge();
-            }
-            this.props.vm.runtime.setRealtimeMode(true);
-        }
+        this.openBoardList();
     }
     handleProgramModeUpdate (data) {
         if (data.isRealtimeMode) {
             this.props.onSetRealtimeMode();
         } else {
             this.props.onSetUploadMode();
-        }
-    }
-    handleUploadFirmware () {
-        if (this.props.deviceId) {
-            this.props.vm.uploadFirmwareToPeripheral(this.props.deviceId);
-            this.props.onSetRealtimeConnection(false);
-            this.props.onOpenUploadProgress();
-        } else {
-            this.props.onNoPeripheralIsConnected();
         }
     }
     handleScreenshot () {
@@ -988,7 +954,6 @@ class MenuBar extends React.Component {
                             </React.Fragment>
                         )}
                     </div>
-                    <BoardMenu vm={this.props.vm} />
                     {/* <div
                         className={classNames(styles.menuBarItem)}
                     >
@@ -1087,46 +1052,7 @@ class MenuBar extends React.Component {
                         />
                     </div>
                     <Divider className={classNames(styles.divider)} />
-                    <div
-                        className={classNames(styles.menuBarItem, this.props.isRealtimeMode &&
-                            this.props.peripheralName ? styles.hoverable : styles.disabled)}
-                        onMouseUp={this.props.isRealtimeMode && this.props.peripheralName ?
-                            this.handleUploadFirmware : null}
-                    >
-                        <img
-                            alt="UploadFirmware"
-                            className={classNames(styles.uploadFirmwareLogo)}
-                            draggable={false}
-                            src={uploadFirmwareIcon}
-                        />
-                        {this.state.isOverflow ? null : <FormattedMessage
-                            defaultMessage="Upload Firmware"
-                            description="Button to upload the realtime firmware"
-                            id="gui.menuBar.uploadFirmware"
-                        />}
-                    </div>
-                    <Divider className={classNames(styles.divider)} />
-                    <div className={classNames(styles.menuBarItem, styles.programModeGroup)}>
-                        <FormattedMessage
-                            defaultMessage="Robotics Mode"
-                            description="Button to switch to upload mode"
-                            id="gui.menu-bar.programMode"
-                        />
-                        <Switch
-                            className={styles.programModeSwitch}
-                            onChange={this.handleProgramModeSwitchOnChange}
-                            checked={!this.props.isRealtimeMode}
-                            disabled={this.props.isToolboxUpdating || !this.props.isSupportSwitchMode}
-                            height={25}
-                            width={45}
-                            onColor={this.props.isToolboxUpdating ||
-                                !this.props.isSupportSwitchMode ? '#888888' : '#008800'}
-                            offColor={this.props.isToolboxUpdating ||
-                                !this.props.isSupportSwitchMode ? '#888888' : '#FF8C1A'}
-                            uncheckedIcon={false}
-                            checkedIcon={false}
-                        />
-                    </div>
+                    {/* No Program Mode switch: Run (live) and Upload sit side by side in the board header. */}
                     {hasSettingsMenu ? (
                         <div
                             className={classNames(styles.menuBarItem, styles.hoverable, {
@@ -1241,6 +1167,7 @@ MenuBar.propTypes = {
         )
     ]),
     onActivateMLTab: PropTypes.func,
+    onActivateBlocksTab: PropTypes.func,
     onClickAccount: PropTypes.func,
     onClickEdit: PropTypes.func,
     onClickFile: PropTypes.func,
@@ -1367,6 +1294,7 @@ const mapDispatchToProps = dispatch => ({
     onRequestOpenAbout: () => dispatch(openAboutMenu()),
     onRequestCloseAbout: () => dispatch(closeAboutMenu()),
     onActivateMLTab: () => dispatch(activateTab(ML_TAB_INDEX)),
+    onActivateBlocksTab: () => dispatch(activateTab(BLOCKS_TAB_INDEX)),
     onSetProjectUnchanged: () => dispatch(setProjectUnchanged()),
     onClickNew: needSave => dispatch(requestNewProject(needSave)),
     onClickRemix: () => dispatch(remixProject()),

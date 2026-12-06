@@ -168,7 +168,7 @@ const GUIComponent = props => {
         telemetryModalVisible,
         tipsLibraryVisible,
         vm,
-        isRealtimeMode,
+        isRealtimeMode: _isRealtimeMode, // the layout follows the board, not the live/upload state
         deviceId,
         isScratchDesktop,
         onDirectSave,
@@ -188,8 +188,8 @@ const GUIComponent = props => {
         onCancelLoader,
         ...componentProps
     } = omit(props, 'dispatch');
-    // Scratch layout (stage, sprites, costumes) only without a board; Robotics uses the code layout in both modes.
-    const scratchLayout = isRealtimeMode && !deviceId;
+    // Scratch layout (stage, sprites, costumes) without a board; with one, the code layout with Run and Upload.
+    const scratchLayout = !deviceId;
     /* ── ML project helpers (defined before hooks) ── */
     const ML_STORAGE_KEY = ML_PROJECTS_STORAGE_KEY;
     const loadMLProjects = () => {

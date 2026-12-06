@@ -1,4 +1,4 @@
-# OpenBlock live-mode program for the micro:bit (MicroPython). Same frames as the other boards (see
+# RoboCoders live-mode program for the micro:bit (MicroPython). Same frames as the other boards (see
 # openblock-vm/docs/live-protocol.md): [len][opcode hi][opcode lo][reqId][payload...] over the USB serial port.
 # Pin, PWM, analog, tone and servo commands only; the micro:bit's own blocks stay in Upload mode.
 from microbit import *
@@ -20,7 +20,7 @@ def pin_of(n):
 def handle(op, rid, a):
     p = pin_of(a[0]) if a else None
     if op == 0x0001:  # HELLO: proto, build, board 11, features PINS|SOUND|SERVO
-        name = b'OpenBlock micro:bit'
+        name = b'RoboCoders micro:bit'
         reply(op, rid, bytes([1, BUILD, 0, 11, 7, 0, 0, 0, len(name)]) + name)
     elif op == 0x0002:  # PING
         reply(op, rid)

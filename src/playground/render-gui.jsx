@@ -29,6 +29,12 @@ import {productName, version} from '../../../openblock-desktop/package.json';
    finished loading (Redux-driven, not a guessed delay), which is also exactly when
    menu-bar has mounted — so the pending event is held until then. On later visits the
    editor is already mounted and ready, so it dispatches immediately. */
+// Keep this site's storage (projects, the laptop's board pairing key) even when the disk runs low: without it the
+// browser may clear it, and every board would need its cable again.
+if (typeof navigator !== 'undefined' && navigator.storage && navigator.storage.persist) {
+    navigator.storage.persist().catch(() => {});
+}
+
 const PlaygroundApp = ({guiElement}) => {
     const [mode, setMode] = useState('home'); // 'home' | 'editor'
     const [guiMounted, setGuiMounted] = useState(false);
@@ -68,7 +74,9 @@ const PlaygroundApp = ({guiElement}) => {
     }, [guiMounted, mode]);
 
     const handleSelectMode = modeId => {
-        if (modeId === 'robotics') {
+        if (modeId === 'blocks') {
+            pendingEventRef.current = 'robocoders:open-blocks';
+        } else if (modeId === 'robotics') {
             pendingEventRef.current = 'robocoders:open-robotics';
         } else if (modeId === 'ml') {
             pendingEventRef.current = 'robocoders:open-ml';
