@@ -6,8 +6,8 @@ const path = require('path');
 const url = process.argv[2] || 'http://127.0.0.1:20113/compile';
 const sketch = require('../src/lib/esp-test-sketch');
 const boards = {
-    esp32: ['esp32:esp32:esp32:PartitionScheme=default,FlashMode=qio,FlashFreq=80,FlashSize=4M', ['code.ino.bootloader.bin', 'code.ino.partitions.bin', 'boot_app0.bin', 'code.ino.bin']],
-    esp32s3: ['esp32:esp32:esp32s3:PartitionScheme=default,FlashMode=qio,FlashSize=4M,USBMode=hwcdc', ['code.ino.bootloader.bin', 'code.ino.partitions.bin', 'boot_app0.bin', 'code.ino.bin']],
+    esp32: ['esp32:esp32:esp32:PartitionScheme=no_fs,FlashMode=qio,FlashFreq=80,FlashSize=4M', ['code.ino.bootloader.bin', 'code.ino.partitions.bin', 'boot_app0.bin', 'code.ino.bin']],
+    esp32s3: ['esp32:esp32:esp32s3:PartitionScheme=no_fs,FlashMode=qio,FlashSize=4M,USBMode=hwcdc', ['code.ino.bootloader.bin', 'code.ino.partitions.bin', 'boot_app0.bin', 'code.ino.bin']],
     esp8266: ['esp8266:esp8266:generic:baud=460800', ['code.ino.bin']]
 };
 

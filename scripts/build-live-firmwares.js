@@ -53,9 +53,9 @@ const BOARDS = {
     // K210 (Maix Dock / M1 variant). The Maixduino variant does not build with the installed core, so it has no image.
     k210: {sketch: 'live-avr', fqbn: 'Maixduino:k210:m1:toolsloc=default,clksrc=400,burn_baudrate=2000000,burn_tool_firmware=dan', files: ['code.ino.bin']},
     mega: {sketch: 'live-avr', fqbn: 'arduino:avr:mega:cpu=atmega2560', files: ['code.ino.hex']},
-    esp32: {sketch: 'live', fqbn: 'esp32:esp32:esp32:PartitionScheme=huge_app,FlashMode=qio,FlashFreq=80,FlashSize=4M',
+    esp32: {sketch: 'live', fqbn: 'esp32:esp32:esp32:PartitionScheme=no_fs,FlashMode=qio,FlashFreq=80,FlashSize=4M',
         files: ['code.ino.bootloader.bin', 'code.ino.partitions.bin', 'boot_app0.bin', 'code.ino.bin']},
-    esp32s3: {sketch: 'live', fqbn: 'esp32:esp32:esp32s3:PartitionScheme=huge_app,FlashMode=qio,FlashSize=4M,USBMode=hwcdc,CDCOnBoot=cdc',
+    esp32s3: {sketch: 'live', fqbn: 'esp32:esp32:esp32s3:PartitionScheme=no_fs,FlashMode=qio,FlashSize=4M,USBMode=hwcdc,CDCOnBoot=cdc',
         files: ['code.ino.bootloader.bin', 'code.ino.partitions.bin', 'boot_app0.bin', 'code.ino.bin']},
     esp8266: {sketch: 'live-avr', fqbn: 'esp8266:esp8266:generic:baud=460800', files: ['code.ino.bin']}
 };

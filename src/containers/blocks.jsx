@@ -258,6 +258,7 @@ class Blocks extends React.Component {
             // Clear possible errors witch print in to code editor.
             this.props.onSetCodeEditorValue('');
             this.onProgramModeUpdate();
+            this.onCodeNeedUpdate(); // the code view shows in both modes when a board is selected
         }
 
         // Only rerender the toolbox when the blocks are visible and the xml is
@@ -966,7 +967,7 @@ class Blocks extends React.Component {
     }
     onCodeNeedUpdate () {
         if (this.props.isCodeEditorLocked) {
-            if (this.props.isRealtimeMode === false) {
+            if (this.props.isRealtimeMode === false || this.props.deviceId) {
                 this.props.onSetCodeEditorValue(this.workspaceToCode());
             }
         } else {

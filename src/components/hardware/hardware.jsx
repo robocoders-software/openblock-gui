@@ -24,22 +24,25 @@ const HardwareComponent = props => {
         onCodeEditorDidMount,
         onCodeEditorChange,
         onClickCodeEditorLock,
+        isRealtimeMode,
         stageSize
     } = props;
     const stageDimensions = getStageDimensions(stageSize, null);
     return (
         <Box className={styles.hardwareWrapper}>
             <Box className={classNames(styles.codeEditorWrapper)}>
-                <button
-                    className={classNames(styles.button, styles.lockButton)}
-                    onClick={onClickCodeEditorLock}
-                >
-                    <img
-                        alt="Lock"
-                        className={classNames(styles.lockIcon)}
-                        src={isCodeEditorLocked ? lockIcon : unlockIcon}
-                    />
-                </button>
+                {isRealtimeMode ? null : (
+                    <button
+                        className={classNames(styles.button, styles.lockButton)}
+                        onClick={onClickCodeEditorLock}
+                    >
+                        <img
+                            alt="Lock"
+                            className={classNames(styles.lockIcon)}
+                            src={isCodeEditorLocked ? lockIcon : unlockIcon}
+                        />
+                    </button>
+                )}
                 <CodeEditor
                     width={stageDimensions.width}
                     value={codeEditorValue}
@@ -48,17 +51,20 @@ const HardwareComponent = props => {
                     editorDidMount={onCodeEditorDidMount}
                     onChange={onCodeEditorChange}
                     theme={codeEditorTheme}
-                    options={codeEditorOptions}
+                    options={isRealtimeMode ? {readOnly: true} : codeEditorOptions}
                 />
             </Box>
-            <Box
-                className={classNames(styles.hardwareConsoleWrapper)}
-                style={{width: stageDimensions.width + 2}}
-            >
-                <HardwareConsole
-                    {...props}
-                />
-            </Box>
+            {/* Live mode: the board's link carries live commands, so there is no serial console. */}
+            {isRealtimeMode ? null : (
+                <Box
+                    className={classNames(styles.hardwareConsoleWrapper)}
+                    style={{width: stageDimensions.width + 2}}
+                >
+                    <HardwareConsole
+                        {...props}
+                    />
+                </Box>
+            )}
         </Box>
     );
 };
@@ -77,6 +83,7 @@ HardwareComponent.propTypes = {
     codeEditorTheme: PropTypes.string,
     codeEditorValue: PropTypes.string,
     isCodeEditorLocked: PropTypes.bool,
+    isRealtimeMode: PropTypes.bool,
     onCodeEditorWillMount: PropTypes.func,
     onCodeEditorDidMount: PropTypes.func,
     onCodeEditorChange: PropTypes.func,

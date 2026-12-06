@@ -16,6 +16,8 @@ import largeStageIcon from './icon--large-stage.svg';
 import smallStageIcon from './icon--small-stage.svg';
 import hideStageIcon from './icon--hide-stage.svg';
 import uploadIcon from './icon--upload.svg';
+import runIcon from '../green-flag/icon--green-flag.svg';
+import stopIcon from '../stop-all/icon--stop-all.svg';
 
 const messages = defineMessages({
     uploadMessage: {
@@ -48,6 +50,8 @@ const HardwareHeaderComponent = props => {
         onOpenFlasher,
         onOpenCompile,
         onOpenWifi,
+        onRun,
+        onStop,
         onTest,
         onUpdateFirmware,
         onUpload,
@@ -83,37 +87,72 @@ const HardwareHeaderComponent = props => {
             style={{width: stageDimensions.width + 2}}
         >
             <div className={styles.uploadGroup}>
-                <button
-                    className={styles.primaryButton}
-                    onClick={onUpload}
-                    type="button"
-                >
-                    <img
-                        alt=""
-                        className={styles.uploadIcon}
-                        draggable={false}
-                        src={uploadIcon}
-                    />
-                    <FormattedMessage
-                        defaultMessage="Upload"
-                        description="Button to upload program"
-                        id="gui.hardwareHeader.upload"
-                    />
-                </button>
-                {onTest ? (
-                    <button
-                        className={styles.quietButton}
-                        onClick={onTest}
-                        title="Flash a built-in blink to check the board and cable. No build needed."
-                        type="button"
-                    >
-                        <FormattedMessage
-                            defaultMessage="Test board"
-                            description="Button to flash a built-in blink test"
-                            id="gui.hardwareHeader.testBoard"
-                        />
-                    </button>
-                ) : null}
+                {onRun ? (
+                    <React.Fragment>
+                        <button
+                            className={styles.primaryButton}
+                            onClick={onRun}
+                            title="Run your blocks on the board now (Live mode)"
+                            type="button"
+                        >
+                            <img
+                                alt=""
+                                className={styles.uploadIcon}
+                                draggable={false}
+                                src={runIcon}
+                            />
+                            {'Run'}
+                        </button>
+                        <button
+                            className={styles.quietButton}
+                            onClick={onStop}
+                            title="Stop the blocks"
+                            type="button"
+                        >
+                            <img
+                                alt=""
+                                className={styles.uploadIcon}
+                                draggable={false}
+                                src={stopIcon}
+                            />
+                            {'Stop'}
+                        </button>
+                    </React.Fragment>
+                ) : (
+                    <React.Fragment>
+                        <button
+                            className={styles.primaryButton}
+                            onClick={onUpload}
+                            type="button"
+                        >
+                            <img
+                                alt=""
+                                className={styles.uploadIcon}
+                                draggable={false}
+                                src={uploadIcon}
+                            />
+                            <FormattedMessage
+                                defaultMessage="Upload"
+                                description="Button to upload program"
+                                id="gui.hardwareHeader.upload"
+                            />
+                        </button>
+                        {onTest ? (
+                            <button
+                                className={styles.quietButton}
+                                onClick={onTest}
+                                title="Flash a built-in blink to check the board and cable. No build needed."
+                                type="button"
+                            >
+                                <FormattedMessage
+                                    defaultMessage="Test board"
+                                    description="Button to flash a built-in blink test"
+                                    id="gui.hardwareHeader.testBoard"
+                                />
+                            </button>
+                        ) : null}
+                    </React.Fragment>
+                )}
                 {menuItems.length ? <MoreMenu items={menuItems} /> : null}
                 {webUploadBlocker ? (
                     <span
@@ -210,6 +249,8 @@ HardwareHeaderComponent.propTypes = {
     intl: intlShape,
     onOpenFlasher: PropTypes.func,
     onOpenCompile: PropTypes.func,
+    onRun: PropTypes.func, // Live mode: shown instead of Upload
+    onStop: PropTypes.func,
     onTest: PropTypes.func,
     onUpdateFirmware: PropTypes.func,
     firmwareOutdated: PropTypes.bool,

@@ -44,7 +44,8 @@ const ErrorStep = props => (
                         <div className={classNames(styles.bottomAreaItem, styles.instructions)}>
                             {'No board was chosen. Plug your board in with a data cable, then try again.'}
                         </div>) :
-                        (props.errorMessage && props.errorMessage.indexOf('system port') !== -1) ? (
+                        // Messages written for people by openblock-vm's browser transports: show them as they are.
+                        /system port|^No board was chosen|^Could not connect over/.test(props.errorMessage || '') ? (
                             <div className={classNames(styles.bottomAreaItem, styles.instructions)}>
                                 {props.errorMessage}
                             </div>) :

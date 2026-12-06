@@ -767,13 +767,14 @@ const makeToolboxXML = function (isInitialSetup, device = null, isStage = true, 
     const looksXML = moveCategory('looks') || looks(isInitialSetup, isStage, targetId, costumeName, backdropName);
     const soundXML = moveCategory('sound') || sound(isInitialSetup, isStage, targetId, soundName);
     let eventsXML = moveCategory('event') || events(isInitialSetup, isStage, targetId);
-    const controlXML = moveCategory('control') || control(isInitialSetup, isStage, targetId, isRealtimeMode);
+    // With a board, Live mode shows the same robotics toolbox as Upload mode (no sprite blocks, no clones).
+    const controlXML = moveCategory('control') || control(isInitialSetup, isStage, targetId, isRealtimeMode && !device);
     const sensingXML = moveCategory('sensing') || sensing(isInitialSetup, isStage, targetId);
     const operatorsXML = moveCategory('operators') || operators(isInitialSetup, isStage, targetId);
     const variablesXML = moveCategory('data') || variables(isInitialSetup, isStage, targetId);
     const myBlocksXML = moveCategory('procedures') || myBlocks(isInitialSetup, isStage, targetId);
 
-    if (device && !isRealtimeMode) {
+    if (device) {
         eventsXML = `
         <category name="%{BKY_CATEGORY_EVENTS}" id="events" colour="#FFD500" secondaryColour="#CC9900">
             ${eventBlock[device.type]}

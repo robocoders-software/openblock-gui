@@ -23,6 +23,8 @@ class HardwareHeader extends React.Component {
         super(props);
         bindAll(this, [
             'handleUpload',
+            'handleRun',
+            'handleStop',
             'handleTest',
             'handleUpdateFirmware',
             'renderHeader'
@@ -64,6 +66,15 @@ class HardwareHeader extends React.Component {
         }
     }
 
+    // Live mode: run the blocks on the connected board ("when Arduino begin" and green flag scripts).
+    handleRun () {
+        if (this.props.vm.getPeripheralIsConnected(this.props.deviceId)) this.props.vm.greenFlag();
+        else this.props.onNoPeripheralIsConnected();
+    }
+    handleStop () {
+        this.props.vm.stopAll();
+    }
+
     // Flash a built-in blink (no compile service) to check the cable and board.
     handleTest () {
         this.props.vm.uploadToPeripheral(this.props.deviceId, TEST_SKETCH);
@@ -83,6 +94,8 @@ class HardwareHeader extends React.Component {
                 onTest={canWeb && PREBUILT_BLINK[option.fqbn] ? this.handleTest : null}
                 onOpenWifi={hasWifiUpload ? tools.onOpenWifi : null}
                 onUpload={this.handleUpload}
+                onRun={this.props.isRealtimeMode ? this.handleRun : null}
+                onStop={this.handleStop}
                 webUploadReady={!this.props.peripheralName && this.props.vm.canWebUpload(this.props.deviceId)}
                 {...this.props}
             />
@@ -104,6 +117,7 @@ class HardwareHeader extends React.Component {
 HardwareHeader.propTypes = {
     codeEditorValue: PropTypes.string,
     deviceId: PropTypes.string,
+    isRealtimeMode: PropTypes.bool,
     onNoPeripheralIsConnected: PropTypes.func.isRequired,
     onWebSerialUnsupported: PropTypes.func.isRequired,
     onOpenUploadProgress: PropTypes.func,
@@ -116,6 +130,7 @@ HardwareHeader.propTypes = {
 const mapStateToProps = state => ({
     codeEditorValue: state.scratchGui.code.codeEditorValue,
     deviceId: state.scratchGui.device.deviceId,
+    isRealtimeMode: state.scratchGui.programMode.isRealtimeMode,
     peripheralName: state.scratchGui.connectionModal.peripheralName
 });
 

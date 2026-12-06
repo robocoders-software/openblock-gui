@@ -295,7 +295,7 @@ const alerts = [
         closeButton: true,
         content: (
             <FormattedMessage
-                defaultMessage="Plese connect a peripheral first"
+                defaultMessage="Please connect your board first"
                 description="Message indicating that no peripheral is connected"
                 id="gui.alerts.connectAPeripheralFirst"
             />

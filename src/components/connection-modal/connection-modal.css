@@ -475,3 +475,91 @@
 .error-dot {
     background: $error-primary;
 }
+
+/* Cable-free (Bluetooth) connection guide */
+.guide {
+    padding: 1rem 1.25rem 0;
+    color: $text-primary;
+}
+
+.guide-title {
+    margin: 0 0 0.75rem;
+    font-size: 1.1rem;
+    font-weight: 700;
+}
+
+.guide-steps {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: guide;
+}
+
+.guide-step {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.6rem 0.75rem 0.6rem 2.5rem;
+    margin-bottom: 0.5rem;
+    border-radius: 0.5rem;
+    background: $ui-secondary;
+    position: relative;
+    counter-increment: guide;
+    font-size: 0.85rem;
+    line-height: 1.35;
+}
+
+.guide-step::before {
+    content: counter(guide);
+    position: absolute;
+    left: 0.75rem;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 50%;
+    background: $motion-primary;
+    color: white;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-align: center;
+    line-height: 1.25rem;
+}
+
+.guide-step-done::before {
+    content: "\2713";
+    background: hsla(163, 85%, 40%, 1);
+}
+
+.guide-step-text {
+    flex: 1;
+}
+
+.guide-action {
+    flex-shrink: 0;
+    padding: 0.4rem 0.65rem;
+    border: 1px solid $motion-primary;
+    border-radius: 0.5rem;
+    background: white;
+    color: $motion-primary;
+    font-weight: 600;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+.guide-help {
+    margin: 0.25rem 0 0;
+    font-size: 0.8rem;
+    color: $text-primary-transparent;
+}
+
+.guide-buttons {
+    flex-direction: row;
+    justify-content: center;
+}
+
+.guide-back {
+    background: white;
+    color: $motion-primary;
+    border: 1px solid $motion-primary;
+}

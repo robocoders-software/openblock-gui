@@ -36,6 +36,9 @@ class PeripheralTile extends React.Component {
                         <Box className={styles.peripheralTileNameText}>
                             {this.props.name}
                         </Box>
+                        {this.props.note && <Box className={styles.peripheralTileNameLabel}>
+                            {this.props.note}
+                        </Box>}
                     </Box>
                 </Box>
                 <Box className={styles.peripheralTileWidgets}>
@@ -81,6 +84,7 @@ PeripheralTile.propTypes = {
     connectionSmallIconURL: PropTypes.string,
     isSerialport: PropTypes.bool,
     name: PropTypes.string,
+    note: PropTypes.string,
     onConnecting: PropTypes.func,
     peripheralId: PropTypes.string,
     rssi: PropTypes.number

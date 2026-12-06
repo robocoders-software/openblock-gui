@@ -169,6 +169,7 @@ const GUIComponent = props => {
         tipsLibraryVisible,
         vm,
         isRealtimeMode,
+        deviceId,
         isScratchDesktop,
         onDirectSave,
         // eslint-disable-next-line no-unused-vars
@@ -187,6 +188,8 @@ const GUIComponent = props => {
         onCancelLoader,
         ...componentProps
     } = omit(props, 'dispatch');
+    // Scratch layout (stage, sprites, costumes) only without a board; Robotics uses the code layout in both modes.
+    const scratchLayout = isRealtimeMode && !deviceId;
     /* ── ML project helpers (defined before hooks) ── */
     const ML_STORAGE_KEY = ML_PROJECTS_STORAGE_KEY;
     const loadMLProjects = () => {
@@ -915,7 +918,7 @@ const GUIComponent = props => {
                                     </Tab>
                                     <Tab
                                         className={classNames(tabClassNames.tab,
-                                            isRealtimeMode ? styles.hideCustomAndSoundTab :
+                                            scratchLayout ? styles.hideCustomAndSoundTab :
                                                 styles.showCustomAndSoundTab)}
                                         onClick={onActivateCostumesTab}
                                     >
@@ -939,7 +942,7 @@ const GUIComponent = props => {
                                     </Tab>
                                     <Tab
                                         className={classNames(tabClassNames.tab,
-                                            isRealtimeMode ? styles.hideCustomAndSoundTab :
+                                            scratchLayout ? styles.hideCustomAndSoundTab :
                                                 styles.showCustomAndSoundTab)}
                                         onClick={onActivateSoundsTab}
                                     >
@@ -954,8 +957,10 @@ const GUIComponent = props => {
                                         />
                                     </Tab>
                                     {SHOW_ML_TAB ? (
+                                        // Tab button hidden; the panel is still opened from the home screen and menu.
                                         <Tab
                                             className={tabClassNames.tab}
+                                            style={{display: 'none'}}
                                         >
                                             {'AI & ML'}
                                         </Tab>
@@ -1057,7 +1062,7 @@ const GUIComponent = props => {
                         </Box>
                         <Box
                             className={classNames(styles.stageAndTargetWrapper, styles[stageSize],
-                                isRealtimeMode ? styles.showStage : styles.hideStage)}
+                                scratchLayout ? styles.showStage : styles.hideStage)}
                         >
                             <StageWrapper
                                 isFullScreen={isFullScreen}
@@ -1073,7 +1078,7 @@ const GUIComponent = props => {
                                 />
                             </Box>
                         </Box>
-                        {((isRealtimeMode === false) && (stageSizeMode !== STAGE_SIZE_MODES.hide)) ? (
+                        {(!scratchLayout && (stageSizeMode !== STAGE_SIZE_MODES.hide)) ? (
                             <Hardware
                                 vm={vm}
                                 stageSize={stageSize}
@@ -1081,11 +1086,11 @@ const GUIComponent = props => {
                         }
                     </Box>
                     <DragLayer />
-                    {(isRealtimeMode === false) ? (
+                    {scratchLayout ? null : (
                         <HardwareHeader
                             vm={vm}
                             stageSize={stageSize}
-                        />) : null
+                        />)
                     }
                 </Box>
             </Box>
@@ -1166,6 +1171,7 @@ GUIComponent.propTypes = {
     tipsLibraryVisible: PropTypes.bool,
     vm: PropTypes.instanceOf(VM).isRequired,
     isRealtimeMode: PropTypes.bool,
+    deviceId: PropTypes.string,
     isScratchDesktop: PropTypes.bool
 };
 GUIComponent.defaultProps = {

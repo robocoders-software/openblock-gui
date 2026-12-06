@@ -4,6 +4,9 @@ import bindAll from 'lodash.bindall';
 import ScanningStepComponent from '../components/connection-modal/scanning-step.jsx';
 import VM from 'openblock-vm';
 
+// The "Bluetooth board" tile (openblock-vm browser-serial BLE_ID): it gets a step-by-step guide before Chrome's popup.
+const BLE_ID = '__webble__';
+
 class ScanningStep extends React.Component {
     constructor (props) {
         super(props);
@@ -11,11 +14,15 @@ class ScanningStep extends React.Component {
             'handlePeripheralListUpdate',
             'handlePeripheralScanTimeout',
             'handleClickListAll',
-            'handleRefresh'
+            'handleRefresh',
+            'handleConnecting',
+            'handleGuideBack',
+            'handleGuideSearch'
         ]);
         this.state = {
             scanning: true,
-            peripheralList: []
+            peripheralList: [],
+            guide: null // {peripheralId, name} while the cable-free guide is shown
         };
     }
     componentDidMount () {
@@ -56,6 +63,17 @@ class ScanningStep extends React.Component {
             peripheralList: []
         });
     }
+    handleConnecting (peripheralId, name) {
+        if (peripheralId === BLE_ID) this.setState({guide: {peripheralId, name}});
+        else this.props.onConnecting(peripheralId, name);
+    }
+    handleGuideBack () {
+        this.setState({guide: null});
+    }
+    // Runs inside the button's click, so Chrome may open its Bluetooth popup.
+    handleGuideSearch () {
+        this.props.onConnecting(this.state.guide.peripheralId, this.state.guide.name);
+    }
     handleRefresh () {
         this.scanForPeripheral(this.props.isListAll);
         this.setState({
@@ -74,7 +92,12 @@ class ScanningStep extends React.Component {
                 scanning={this.state.scanning}
                 title={this.props.deviceId}
                 onConnected={this.props.onConnected}
-                onConnecting={this.props.onConnecting}
+                guide={!!this.state.guide}
+                isRealtimeMode={this.props.isRealtimeMode}
+                onConnecting={this.handleConnecting}
+                onGuideBack={this.handleGuideBack}
+                onGuideSearch={this.handleGuideSearch}
+                onSwitchToLive={this.props.onSwitchToLive}
                 onClickListAll={this.handleClickListAll}
                 onRefresh={this.handleRefresh}
                 canInstallFirmware={this.props.canInstallFirmware}
@@ -92,6 +115,8 @@ ScanningStep.propTypes = {
     connectionSmallIconURL: PropTypes.string,
     isSerialport: PropTypes.bool.isRequired,
     isListAll: PropTypes.bool.isRequired,
+    isRealtimeMode: PropTypes.bool,
+    onSwitchToLive: PropTypes.func,
     deviceId: PropTypes.string.isRequired,
     onConnected: PropTypes.func.isRequired,
     onConnecting: PropTypes.func.isRequired,
