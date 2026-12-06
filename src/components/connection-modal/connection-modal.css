@@ -639,10 +639,51 @@
 .tone-act { --tone: $control-primary; --tone-ink: #8a5300; }
 .tone-off { --tone: $ui-tertiary; --tone-ink: $text-primary; }
 
-.link-laptop {
+.link-laptop-end {
+    position: relative;
     flex: none;
+    display: flex;
+}
+
+.link-laptop {
     width: 3.5rem;
     fill: $text-primary;
+}
+
+/* This laptop's key, pinned to the laptop: filled green once the board trusts it, outlined amber when refused. */
+.key-badge {
+    position: absolute;
+    right: -0.7rem;
+    bottom: -0.55rem;
+    display: flex;
+    width: 1.85rem;
+    height: 1.85rem;
+    border: 0.1875rem solid $ui-white;
+    border-radius: 50%;
+    background: #0b8e69;
+    color: $ui-white;
+    animation: key-arrive 0.35s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+
+.key-badge svg {
+    width: 100%;
+    height: 100%;
+    padding: 0.15rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.6;
+    stroke-linecap: round;
+}
+
+.key-badge-missing {
+    border: 0.1875rem dashed $control-primary;
+    background: $ui-white;
+    color: #8a5300;
+    animation: none;
+}
+
+@keyframes key-arrive {
+    from { transform: scale(0.2) rotate(-50deg); }
 }
 
 .link-board {
@@ -811,7 +852,8 @@
 
 @media (prefers-reduced-motion: reduce) {
     .tone-busy .link-wire,
-    .tone-busy .link-node {
+    .tone-busy .link-node,
+    .key-badge {
         animation: none;
     }
 }

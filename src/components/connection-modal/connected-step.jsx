@@ -13,10 +13,27 @@ import classNames from 'classnames';
 
 // What the board can do right now, in the student's words, and the one thing to do about it.
 // tone: busy (something is happening), ok, act (needs the student), off (no answer).
+// cableOnly: on Bluetooth, but the board (Pico W, Pico 2 W, Uno R4 WiFi) only takes a new live program by cable.
 const timeFor = via => (via === 'bluetooth' ? 'a few minutes' : 'about a minute');
+const installText = (start, doing, via, cableOnly) => (cableOnly ?
+    `${start} Plug the board into this laptop with the USB cable to install it. Your blocks stay in the editor.` :
+    `${start} ${doing} takes ${timeFor(via)}, and your blocks stay in the editor.`);
 const STATES = {
     checking: {tone: 'busy', title: 'Checking your board', text: () => 'This takes a few seconds.'},
-    ready: {tone: 'ok', title: 'Ready to Run', text: () => 'Your blocks run on the board when you press Run.'},
+    ready: {
+        tone: 'ok',
+        title: 'Ready to Run',
+        text: (via, cableOnly, paired) => `Your blocks run on the board when you press Run.${paired && via === 'usb' ?
+            ' This laptop is paired, so it can also connect without the cable.' : ''}`
+    },
+    notPaired: {
+        tone: 'act',
+        title: 'This laptop isn\'t paired with the board',
+        text: () => 'Connect the board to this laptop with the USB cable once. After that, this laptop can ' +
+            'connect without the cable.',
+        action: 'cable',
+        label: 'Use the cable'
+    },
     updating: {
         tone: 'busy',
         title: 'Updating your board',
@@ -25,8 +42,8 @@ const STATES = {
     outdated: {
         tone: 'act',
         title: 'Update available',
-        text: via => `A newer live program is ready for this board. Updating takes ${timeFor(via)}, and your ` +
-            'blocks stay in the editor.',
+        text: (via, cableOnly) => installText('A newer live program is ready for this board.', 'Updating', via,
+            cableOnly),
         action: 'install',
         label: 'Update the board'
     },
@@ -34,10 +51,25 @@ const STATES = {
         tone: 'act',
         // Also a board whose last install was cut off: it answers nothing either, and the same install fixes it.
         title: 'Your board needs its live program',
-        text: via => 'It is running an uploaded program, or an earlier install did not finish. Putting the live ' +
-            `program back takes ${timeFor(via)}, and your blocks stay in the editor.`,
+        text: (via, cableOnly) => installText('It is running an uploaded program, or an earlier install did not ' +
+            'finish.', 'Putting the live program back', via, cableOnly),
         action: 'install',
         label: 'Get ready for Run'
+    },
+    // Connected, but the live program did not start (another firmware version, no live program, no answer).
+    lost: {
+        tone: 'off',
+        title: 'Run isn\'t available',
+        text: (via, cableOnly, paired, reason) => reason,
+        action: 'retry',
+        label: 'Check again'
+    },
+    gone: {
+        tone: 'off',
+        title: 'The board disconnected',
+        text: () => 'Connect again to keep going. Your blocks stay in the editor.',
+        action: 'cable',
+        label: 'Connect again'
     },
     silent: {
         tone: 'off',
@@ -52,13 +84,42 @@ const STATES = {
 const VIA = {usb: 'By cable', bluetooth: 'Over Bluetooth', wifi: 'Over Wi-Fi'};
 const NODE = {ok: '✓', act: '!', off: '?'};
 
+// This laptop's key: on the laptop once the board trusts it, outlined when the board refused it over Bluetooth.
+const KeyBadge = ({missing}) => (
+    <span
+        className={classNames(styles.keyBadge, missing && styles.keyBadgeMissing)}
+        role="img"
+        aria-label={missing ? 'Not paired' : 'Paired'}
+        title={missing ? 'This laptop is not paired with the board' : 'This laptop is paired with the board'}
+    >
+        <svg
+            aria-hidden="true"
+            viewBox="2.5 4.5 20 15"
+        >
+            <circle
+                cx="7.5"
+                cy="12"
+                r="3.5"
+            />
+            <path d="M11 12h10M17.5 12v3.5M21 12v2.5" />
+        </svg>
+    </span>
+);
+
+KeyBadge.propTypes = {
+    missing: PropTypes.bool
+};
+
 // Laptop, the link (a cable, or a dashed radio link) in the colour of the board's state, and the board.
 const BoardLink = props => (
     <div
         className={classNames(styles.boardLink, styles[`tone-${props.tone}`],
             props.via === 'bluetooth' && styles.wireless)}
     >
-        <LaptopIcon className={styles.linkLaptop} />
+        <span className={styles.linkLaptopEnd}>
+            <LaptopIcon className={styles.linkLaptop} />
+            {props.pairing ? <KeyBadge missing={props.pairing === 'missing'} /> : null}
+        </span>
         <div className={styles.linkWire}>
             <span className={styles.linkNode}>{NODE[props.tone] || ''}</span>
             <span className={styles.linkVia}>{VIA[props.via] || ''}</span>
@@ -73,6 +134,7 @@ const BoardLink = props => (
 
 BoardLink.propTypes = {
     connectionIconURL: PropTypes.string,
+    pairing: PropTypes.oneOf(['paired', 'missing']),
     tone: PropTypes.string,
     via: PropTypes.string
 };
@@ -84,6 +146,8 @@ const ConnectedStepView = props => {
         <Box className={classNames(styles.body, styles.connectedBody)}>
             <BoardLink
                 connectionIconURL={props.connectionIconURL}
+                pairing={(props.status === 'notPaired' && 'missing') ||
+                    (props.paired && props.status !== 'checking' ? 'paired' : null)}
                 tone={props.status ? state.tone : 'off'}
                 via={props.via}
             />
@@ -93,7 +157,11 @@ const ConnectedStepView = props => {
                 role="status"
             >
                 <h3 className={styles.stateTitle}>{props.status ? state.title : 'Connected'}</h3>
-                {props.status ? <p className={styles.stateText}>{state.text(props.via)}</p> : null}
+                {props.status ? (
+                    <p className={styles.stateText}>
+                        {state.text(props.via, props.cableOnly, props.paired, props.reason)}
+                    </p>
+                ) : null}
             </div>
             {props.wifi && props.status === 'ready' ? (
                 <details className={styles.wifiMore}>
@@ -126,16 +194,18 @@ const ConnectedStepView = props => {
                 </details>
             ) : null}
             <div className={styles.stateActions}>
-                <button
-                    className={styles.quietButton}
-                    onClick={props.onDisconnect}
-                >
-                    <FormattedMessage
-                        defaultMessage="Disconnect"
-                        description="Button to disconnect the device"
-                        id="gui.connection.disconnect"
-                    />
-                </button>
+                {props.status === 'notPaired' || props.status === 'gone' ? null : ( // the link is already closed
+                    <button
+                        className={styles.quietButton}
+                        onClick={props.onDisconnect}
+                    >
+                        <FormattedMessage
+                            defaultMessage="Disconnect"
+                            description="Button to disconnect the device"
+                            id="gui.connection.disconnect"
+                        />
+                    </button>
+                )}
                 <div className={styles.stateButtons}>
                     <button
                         className={action ? styles.ghostButton : styles.connectionButton}
@@ -150,7 +220,8 @@ const ConnectedStepView = props => {
                     {action ? (
                         <button
                             className={styles.connectionButton}
-                            onClick={action === 'retry' ? props.onRetry : props.onInstallFirmware}
+                            onClick={{retry: props.onRetry, cable: props.onScanning}[action] ||
+                                props.onInstallFirmware}
                         >
                             {state.label}
                         </button>
@@ -173,6 +244,10 @@ ConnectedStepView.propTypes = {
     onWifiSsid: PropTypes.func,
     status: PropTypes.string,
     via: PropTypes.string,
+    cableOnly: PropTypes.bool,
+    paired: PropTypes.bool,
+    reason: PropTypes.string,
+    onScanning: PropTypes.func,
     wifi: PropTypes.shape({
         busy: PropTypes.bool,
         message: PropTypes.string,
@@ -192,6 +267,7 @@ class ConnectedStep extends React.Component {
         super(props);
         this.state = {
             status: 'checking',
+            paired: false,
             wifiCapable: false,
             ssid: '',
             pass: '',
@@ -219,19 +295,30 @@ class ConnectedStep extends React.Component {
     handleCheck () {
         const {vm, deviceId} = this.props;
         const info = vm.getPeripheralInfo(deviceId);
-        this.setState({status: 'checking', via: info ? info.transport : ''});
+        const option = vm.getWebUploadOption(deviceId);
+        const kind = option && option.webUpload ? option.webUpload.kind : '';
+        this.setState({
+            status: 'checking',
+            via: info ? info.transport : '',
+            // Only the ESP32 boards take a new live program over Bluetooth.
+            cableOnly: !!info && info.transport === 'bluetooth' && !['esp32', 'esp32s3'].includes(kind)
+        });
         vm.runtime.startLive(deviceId).then(this.refresh, e => {
             if (this._gone) return;
             if (e.code === 'NO_LIVE') this.setState({status: 'program'});
+            else if (e.code === 'NOT_PAIRED') this.setState({status: 'notPaired', paired: false});
             else if (e.code === 'TIMEOUT') this.setState({status: 'silent'});
-            else this.setState({status: ''}); // LOST: the app has already said why
+            else {
+                const status = vm.getPeripheralIsConnected(deviceId) ? 'lost' : 'gone';
+                this.setState({status, reason: e.message});
+            }
         });
     }
     refresh () {
         const {vm, deviceId} = this.props;
         const info = vm.getPeripheralInfo(deviceId);
         if (!info || !info.firmware) return;
-        this.setState({via: info.transport});
+        this.setState({via: info.transport, paired: !!info.paired});
         const option = vm.getWebUploadOption(deviceId);
         const wifiCapable = !!(info.firmware.features & FEATURES.WIFI) && info.transport !== 'wifi';
         this.setState({wifiCapable});
@@ -282,6 +369,9 @@ class ConnectedStep extends React.Component {
                 {...this.props}
                 status={this.state.status}
                 via={this.state.via}
+                cableOnly={this.state.cableOnly}
+                paired={this.state.paired}
+                reason={this.state.reason}
                 onRetry={this.handleCheck}
                 wifi={this.state.wifiCapable ? {
                     busy: this.state.busy,
@@ -302,6 +392,7 @@ ConnectedStep.propTypes = {
     deviceId: PropTypes.string,
     vm: PropTypes.shape({
         getPeripheralInfo: PropTypes.func,
+        getPeripheralIsConnected: PropTypes.func,
         sendPeripheralCommand: PropTypes.func,
         getWebUploadOption: PropTypes.func,
         on: PropTypes.func,

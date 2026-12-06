@@ -100,6 +100,7 @@ class ScanningStep extends React.Component {
                 phase={this.state.phase}
                 scanning={this.state.scanning}
                 title={this.props.deviceId}
+                deviceId={this.props.deviceId}
                 onConnected={this.props.onConnected}
                 guide={!!this.state.guide}
                 onConnecting={this.handleConnecting}

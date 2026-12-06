@@ -63,9 +63,9 @@ class HardwareHeader extends React.Component {
         firmwareStatus(option).then(status => this.setState({firmwareOutdated: status === 'outdated'}));
     }
 
-    // The board answered: compare its live firmware build with the one this app ships. An ESP32 on the cable gets
-    // the new one right away (no popup needed, about a minute): older builds lack Bluetooth pairing and still
-    // advertise the old name. Other boards show the "Update firmware" chip. Tried once per board and session.
+    // The board answered: compare its live firmware build with the one this app ships. A board on the cable whose
+    // install reuses the open port (lib/live-update) gets the new one right away; the others show the "Update
+    // firmware" chip. Tried once per board and session.
     handleLiveReady () {
         const {vm, deviceId} = this.props;
         const info = vm.getPeripheralInfo(deviceId);

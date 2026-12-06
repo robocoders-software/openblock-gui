@@ -13,12 +13,30 @@ import styles from './connection-modal.css';
 
 const isMac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform || '');
 
+// What each Bluetooth board is called in Chrome's popup (the live firmware's name), and how to restart it.
+const RESTART_EN = 'Press the board\'s EN button';
+const RESTART_POWER = 'Unplug the board\'s power and plug it back in';
+const BLE_BOARDS = {
+    arduinoEsp32: {name: 'RoboCoders Live', restart: RESTART_EN},
+    arduinoEsp32S3: {name: 'RoboCoders Live', restart: RESTART_EN},
+    arduinoRaspberryPiPicoW: {name: 'RoboCoders Pico', restart: RESTART_POWER},
+    arduinoRaspberryPiPico2W: {name: 'RoboCoders Pico', restart: RESTART_POWER},
+    arduinoUnoR4Wifi: {name: 'RoboCoders R4', restart: 'Press the board\'s RESET button'}
+};
+
 // Shown after "Connect" on the Bluetooth board: what has to be true before Chrome's popup, and what to pick in it.
-const BluetoothGuide = props => (
-    <Box className={styles.body}>
+const BluetoothGuide = props => {
+    const board = BLE_BOARDS[props.deviceId] || {name: null, restart: 'Restart the board'};
+    return (<Box className={styles.body}>
         <div className={styles.guide}>
             <h3 className={styles.guideTitle}>{'Connect without a cable'}</h3>
             <ol className={styles.guideSteps}>
+                <li className={styles.guideStep}>
+                    <div className={styles.guideStepText}>
+                        <strong>{'Pair this laptop once with the USB cable.'}</strong>
+                        {' Skip this if it has connected to this board by cable before.'}
+                    </div>
+                </li>
                 <li className={styles.guideStep}>
                     <div className={styles.guideStepText}>
                         <strong>{'Power the board with a charger or a battery'}</strong>
@@ -28,13 +46,15 @@ const BluetoothGuide = props => (
                 <li className={styles.guideStep}>
                     <div className={styles.guideStepText}>
                         <strong>
-                            {'Click "Find my board", pick the name that starts with "RoboCoders" and click Pair.'}
+                            {board.name ?
+                                `Click "Find my board", pick "${board.name}" and click Pair.` :
+                                'Click "Find my board", pick the name that starts with "RoboCoders" and click Pair.'}
                         </strong>
                     </div>
                 </li>
             </ol>
             <p className={styles.guideHelp}>
-                {'Not in the list? Press the board\'s EN button and try again. A new board needs the cable once.'}
+                {`Not in the list? ${board.restart}, then try again.`}
                 {isMac ? ' On a Mac, allow Chrome under System Settings, Privacy & Security, Bluetooth.' : ''}
             </p>
         </div>
@@ -50,10 +70,11 @@ const BluetoothGuide = props => (
                 type="button"
             >{'Find my board'}</button>
         </Box>
-    </Box>
-);
+    </Box>);
+};
 
 BluetoothGuide.propTypes = {
+    deviceId: PropTypes.string,
     onGuideBack: PropTypes.func,
     onGuideSearch: PropTypes.func
 };
